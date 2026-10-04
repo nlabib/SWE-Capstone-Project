@@ -32,7 +32,6 @@ To make someone an admin: `update public.profiles set role = 'admin' where email
 
 In code, use `requireUser()`, `requireRole("admin")` or `requirePermission("catalog:edit")` from `src/lib/auth/session.ts` at the top of a page, layout or server action. `can(role, permission)` in `src/lib/auth/roles.ts` is for showing or hiding UI. `<SignOutButton />` lives in `src/components/auth`.
 
-
 ## Database
 
 The schema lives in `supabase/migrations` as versioned SQL files (SDS section 5). Never change tables only in the Supabase dashboard; add a new migration instead, apply it, then regenerate the types:
@@ -43,15 +42,9 @@ npx supabase gen types typescript --project-id nlzkavevdrzqczkexdjd > src/lib/su
 
 Main tables: `conferences` (stable identity) and `conference_editions` (one per year, never overwritten), `themes`, `centers`, `conference_center_interests`, `source_evidence`, `intake_submissions` and `extraction_suggestions` (review queue), `evaluation_criteria`, `edition_evaluations`, `planning_records`, `deadlines`, `alert_configurations`, `report_subscriptions`, `outcome_reports`, `follow_up_actions`, `profiles` and `audit_log`.
 
-Roles live in `profiles.role`, and row level security enforces them:
+Row level security enforces the roles above: anon sees nothing; every role reads the catalog, plans, deadlines and outcomes; admins write everything; contributors can submit intake requests and source URLs and write their own outcome reports and follow-ups; report subscriptions and the audit log are admin-only.
 
-| Role | Can do |
-| --- | --- |
-| `admin` (Program Coordinator) | Read and write everything, review the intake queue, manage users and report subscriptions. |
-| `contributor` (Faculty) | Read everything; submit URLs and recommendations; write their own outcome reports and follow-ups. |
-| `viewer` (read-only) | Read the catalog, plans, deadlines and outcomes. |
-
-A profile is created automatically on sign-up. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role.
+A profile row is created automatically when an account is added. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role. Only admins can change a role.
 
 ## Deployment
 
