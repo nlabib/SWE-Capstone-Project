@@ -34,7 +34,7 @@ function NavLinks({ items, pathname, onNavigate }: { items: NavItem[]; pathname:
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ showAdmin }: { showAdmin: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
@@ -64,8 +64,12 @@ export function Sidebar() {
       <nav id="primary-nav" aria-label="Primary" className={`${open ? "block" : "hidden"} px-3 pb-6 lg:block`}>
         <p className="px-3 pb-1 pt-2 text-[10px] uppercase tracking-widest text-zinc-500">Workspace</p>
         <NavLinks items={workspaceNav} pathname={pathname} onNavigate={close} />
-        <p className="px-3 pb-1 pt-5 text-[10px] uppercase tracking-widest text-zinc-500">Configuration</p>
-        <NavLinks items={configurationNav} pathname={pathname} onNavigate={close} />
+        {showAdmin && (
+          <>
+            <p className="px-3 pb-1 pt-5 text-[10px] uppercase tracking-widest text-zinc-500">Configuration</p>
+            <NavLinks items={configurationNav} pathname={pathname} onNavigate={close} />
+          </>
+        )}
       </nav>
     </aside>
   );

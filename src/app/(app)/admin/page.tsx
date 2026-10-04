@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { requireRole } from "@/lib/auth/session";
 import { USING_DEMO_DATA } from "@/lib/data";
 import { ALERT_WINDOWS_DAYS, DEADLINE_TYPES, INFORMATION_STATUSES, PLANNING_STATUSES, THEMES } from "@/lib/domain";
 import { checkSupabase } from "@/lib/supabase/health";
@@ -34,6 +35,7 @@ function Vocabulary({ title, items }: { title: string; items: readonly (string |
 }
 
 export default async function AdminPage() {
+  await requireRole("admin");
   await connection(); // live Supabase check on every request
   const supabase = await checkSupabase();
 
