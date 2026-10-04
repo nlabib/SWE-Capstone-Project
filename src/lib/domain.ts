@@ -1,158 +1,121 @@
-// UI-side domain types and vocabularies from the SDS (sections 4 and 5).
-// Representative terms only: final vocabularies are sponsor-defined and will
-// be configurable from Admin once the database tables exist.
+import type { Database } from "./supabase/database.types";
 
-export const CENTERS = ["CAC", "CDSA"] as const;
-export type Center = (typeof CENTERS)[number];
+// Labels and helpers for the database vocabularies (SDS sections 4 and 5).
+// Enums are fixed in the schema; planning statuses, deadline types, themes
+// and centers are lookup tables that admins can change, so pages read those
+// from the database instead.
 
-/** Which centers a record is relevant to. "Both" means CAC and CDSA. */
-export type CenterScope = Center | "Both" | "CCSE";
+type Enums = Database["public"]["Enums"];
+export type InformationStatus = Enums["information_status"];
+export type ConferenceFormat = Enums["conference_format"];
+export type VerificationStatus = Enums["verification_status"];
+export type RelevanceLevel = Enums["relevance_level"];
+export type ReportFrequency = Enums["report_frequency"];
+export type FollowUpStatus = Enums["follow_up_status"];
+export type AttendAgain = Enums["attend_again"];
+export type ReviewStatus = Enums["review_status"];
 
-export const INFORMATION_STATUSES = [
-  "Not Researched",
-  "Information Not Yet Published",
-  "Partial Information Available",
-  "Complete",
-  "Needs Verification",
+export const INFORMATION_STATUS_LABELS: Record<InformationStatus, string> = {
+  not_researched: "Not Researched",
+  not_yet_published: "Information Not Yet Published",
+  partial: "Partial Information Available",
+  complete: "Complete",
+  needs_verification: "Needs Verification",
+};
+
+export const FORMAT_LABELS: Record<ConferenceFormat, string> = {
+  in_person: "In Person",
+  virtual: "Virtual",
+  hybrid: "Hybrid",
+};
+
+export const VERIFICATION_LABELS: Record<VerificationStatus, string> = {
+  unverified: "Needs Verification",
+  verified: "Verified",
+  rejected: "Rejected",
+  stale: "Stale",
+};
+
+export const RELEVANCE_LABELS: Record<RelevanceLevel, string> = {
+  high: "High",
+  medium: "Medium",
+  low: "Low",
+  potential: "Potential",
+};
+
+export const FREQUENCY_LABELS: Record<ReportFrequency, string> = {
+  weekly: "Weekly",
+  biweekly: "Every two weeks",
+  monthly: "Monthly",
+  quarterly: "Quarterly",
+};
+
+export const FOLLOW_UP_LABELS: Record<FollowUpStatus, string> = {
+  open: "Open",
+  in_progress: "In Progress",
+  done: "Complete",
+  cancelled: "Cancelled",
+};
+
+export const ATTEND_AGAIN_LABELS: Record<AttendAgain, string> = {
+  yes: "Yes",
+  no: "No",
+  maybe: "Needs Discussion",
+};
+
+export const REPORT_SECTIONS = {
+  new_conferences: "Newly added conferences",
+  under_evaluation: "Under evaluation",
+  upcoming_deadlines: "Upcoming deadlines",
+  decisions_required: "Decisions required",
+  planned: "Planned / approved",
+  budget: "Estimated budget",
+  recent_outcomes: "Recent outcomes",
+  follow_ups: "Follow-up actions",
+} as const;
+
+/** Free-text outcome report fields (SDS 4.10); final set is sponsor-defined. */
+export const OUTCOME_TEXT_FIELDS = [
+  ["contacts", "Contacts made"],
+  ["organizations_engaged", "Companies / organizations engaged"],
+  ["partnership_opportunities", "Partnership opportunities"],
+  ["research_leads", "Sponsored-research leads"],
+  ["student_opportunities", "Student opportunities"],
+  ["speaking_invitations", "Speaking invitations"],
+  ["insights", "Trends / technology insights"],
+  ["recommended_follow_up", "Recommended follow-up"],
+  ["overall_assessment", "Overall assessment"],
 ] as const;
-export type InformationStatus = (typeof INFORMATION_STATUSES)[number];
 
-export const PLANNING_STATUSES = [
-  "Identified",
-  "Under Evaluation",
-  "Interested",
-  "Tentatively Planned",
-  "Approved",
-  "Not Attending",
-  "Attended",
-] as const;
-export type PlanningStatus = (typeof PLANNING_STATUSES)[number];
+export const RATINGS = ["not_rated", "low", "medium", "high"] as const;
+export type Rating = (typeof RATINGS)[number];
+export const RATING_LABELS: Record<Rating, string> = {
+  not_rated: "Not Rated",
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+};
 
-export const DEADLINE_TYPES = [
-  "Call for Papers",
-  "Abstract Submission",
-  "Speaking Proposal",
-  "Early Registration",
-  "Final Registration",
-  "Sponsorship / Exhibitor",
-  "Internal Travel Approval",
-  "Hotel",
-  "Other",
-] as const;
-export type DeadlineType = (typeof DEADLINE_TYPES)[number];
-
-export const THEMES = [
-  "AI",
-  "Data Science",
-  "Cybersecurity",
-  "Software Engineering",
-  "Cloud Computing",
-  "Healthcare",
-  "Logistics",
-  "Manufacturing",
-  "Intellectual Property",
-  "FinTech",
-  "Government",
-  "Undergraduate Research",
-  "Statistics",
-] as const;
-
-export const ALERT_WINDOWS_DAYS = [90, 60, 30, 14, 7] as const;
-
-export const EDITION_FORMATS = ["Unknown", "In Person", "Virtual", "Hybrid"] as const;
-export type EditionFormat = (typeof EDITION_FORMATS)[number];
-
-export type VerificationStatus = "Verified" | "Needs Verification" | "Internal";
-
-/** Stable conference identity that persists across years. */
-export interface Conference {
-  id: string;
-  name: string;
-  acronym: string | null;
-  organizer: string | null;
-  officialWebsite: string | null;
-  description: string | null;
-  recurring: boolean;
-  themes: string[];
-  centers: CenterScope;
-  active: boolean;
+/** Turn a label map into select options. */
+export function options<K extends string>(labels: Record<K, string>) {
+  return (Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }));
 }
 
-/** One occurrence/year of a conference. Unknown values stay null. */
-export interface ConferenceEdition {
-  id: string;
-  conferenceId: string;
-  year: number;
-  startDate: string | null;
-  endDate: string | null;
-  location: string | null;
-  format: EditionFormat;
-  editionWebsite: string | null;
-  informationStatus: InformationStatus;
-  sourceUrl: string | null;
-  lastVerifiedAt: string | null;
-}
-
-export interface Deadline {
-  id: string;
-  editionId: string;
-  type: DeadlineType;
-  date: string;
-  center: CenterScope;
-  verification: VerificationStatus;
-  alertWindowsDays: number[];
-}
-
-export interface PlanningRecord {
-  id: string;
-  editionId: string;
-  center: Center;
-  status: PlanningStatus;
-  registration: number | null;
-  travel: number | null;
-  lodging: number | null;
-  other: number | null;
-  fundingSource: string | null;
-  expectedAttendees: number | null;
-}
-
-export interface ReportSubscription {
-  id: string;
-  recipient: string;
-  center: Center;
-  frequency: "Weekly" | "Monthly";
-  period: "Next 30 days" | "Next 90 days" | "Current planning cycle";
-  enabled: boolean;
-}
-
-export interface FollowUpAction {
-  id: string;
-  editionId: string;
-  action: string;
-  owner: string;
-  dueDate: string;
-  status: "Open" | "In Progress" | "Complete";
-}
-
-export interface ActionItem {
-  id: string;
-  label: string;
-  center: CenterScope;
-  informationStatus: InformationStatus;
-  nextAction: string;
-  href: string;
+/** Today's date as YYYY-MM-DD in UTC. */
+export function todayIso(today = new Date()): string {
+  return today.toISOString().slice(0, 10);
 }
 
 /** Whole days from today (UTC) until an ISO date. Negative when past. */
 export function daysUntil(isoDate: string, today = new Date()): number {
   const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-  const [y, m, d] = isoDate.split("-").map(Number);
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - start) / 86_400_000);
 }
 
-export function formatDate(isoDate: string | null): string {
+export function formatDate(isoDate: string | null | undefined): string {
   if (!isoDate) return "—";
-  const [y, m, d] = isoDate.split("-").map(Number);
+  const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -161,7 +124,12 @@ export function formatDate(isoDate: string | null): string {
   });
 }
 
-export function formatMoney(amount: number | null): string {
+export function formatMoney(amount: number | null | undefined): string {
   if (amount == null) return "—";
   return amount.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+}
+
+/** "CAC, CDSA" from a list of center codes, or a fallback. */
+export function centerList(codes: string[], fallback = "—"): string {
+  return codes.length ? codes.join(", ") : fallback;
 }

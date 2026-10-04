@@ -1,36 +1,41 @@
 import type { NextRequest } from "next/server";
+import { getCurrentUser } from "@/lib/auth/session";
 import { toCsv } from "@/lib/csv";
 import { listEditionExportRows } from "@/lib/data";
+import { INFORMATION_STATUS_LABELS, todayIso } from "@/lib/domain";
 
 // Manual filtered CSV export (FR-19): /reports/export?center=CAC&year=2027&upcoming=1
 export async function GET(request: NextRequest) {
+  const user = await getCurrentUser();
+  if (!user || !user.isActive) return new Response("Sign in to export.", { status: 401 });
+
   const params = request.nextUrl.searchParams;
   const center = params.get("center");
   const year = Number(params.get("year")) || null;
   const upcomingOnly = params.get("upcoming") === "1";
   const plannedOnly = params.get("planned") === "1";
-  const today = new Date().toISOString().slice(0, 10);
 
   const rows = (await listEditionExportRows()).filter(
     (r) =>
-      (!center || center === "all" || r.centers === center || r.centers === "Both") &&
+      (!center || center === "all" || r.centers.includes(center)) &&
       (!year || r.year === year) &&
-      (!upcomingOnly || r.nextDeadlineDate != null) &&
-      (!plannedOnly || r.planningStatus != null),
+      (!upcomingOnly || r.nextDeadline != null) &&
+      (!plannedOnly || r.planning.length > 0),
   );
 
   const csv = toCsv(
-    ["Conference", "Acronym", "Centers", "Themes", "Year", "Start date", "Location", "Information status", "Planning status", "Next upcoming deadline"],
+    ["Conference", "Acronym", "Centers", "Themes", "Year", "Start date", "End date", "Location", "Information status", "Planning status", "Next upcoming deadline"],
     rows.map((r) => [
       r.conference,
       r.acronym,
-      r.centers,
+      r.centers.join("; "),
       r.themes.join("; "),
       r.year,
       r.startDate,
+      r.endDate,
       r.location,
-      r.informationStatus,
-      r.planningStatus,
+      INFORMATION_STATUS_LABELS[r.informationStatus],
+      r.planning.join("; "),
       r.nextDeadline,
     ]),
   );
@@ -38,7 +43,7 @@ export async function GET(request: NextRequest) {
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="ccse-conferences-${today}.csv"`,
+      "Content-Disposition": `attachment; filename="ccse-conferences-${todayIso()}.csv"`,
       "Cache-Control": "no-store",
     },
   });

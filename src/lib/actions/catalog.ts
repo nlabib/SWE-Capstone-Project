@@ -1,0 +1,204 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { requirePermission } from "@/lib/auth/session";
+import { Constants } from "@/lib/supabase/database.types";
+import { createClient } from "@/lib/supabase/server";
+import { all, date, dbMessage, fail, FormError, handle, oneOf, ok, text, url, type FormState } from "@/lib/forms";
+
+const INFO_STATUSES = Constants.public.Enums.information_status;
+const FORMATS = Constants.public.Enums.conference_format;
+const RELEVANCE = Constants.public.Enums.relevance_level;
+
+function domainOf(website: string | null) {
+  if (!website) return null;
+  return new URL(website).hostname.replace(/^www\./, "");
+}
+
+function conferenceFields(form: FormData) {
+  const name = text(form, "name");
+  if (!name) throw new FormError("Enter the conference name.");
+  const officialWebsite = url(form, "official_website");
+  return {
+    name,
+    acronym: text(form, "acronym"),
+    organizer: text(form, "organizer"),
+    official_website: officialWebsite,
+    official_domain: domainOf(officialWebsite),
+    description: text(form, "description"),
+    audience: text(form, "audience"),
+    orientation: text(form, "orientation"),
+    notes: text(form, "notes"),
+    is_recurring: form.get("is_recurring") === "on",
+    is_active: form.get("is_active") !== "off",
+  };
+}
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** Replace a conference's themes and center interests with the form's picks. */
+async function saveLinks(supabase: Supabase, conferenceId: string, form: FormData) {
+  const themeIds = all(form, "themes");
+  const centerIds = all(form, "centers");
+
+  const delThemes = await supabase.from("conference_themes").delete().eq("conference_id", conferenceId);
+  if (delThemes.error) return delThemes.error;
+  if (themeIds.length) {
+    const r = await supabase
+      .from("conference_themes")
+      .insert(themeIds.map((theme_id) => ({ conference_id: conferenceId, theme_id })));
+    if (r.error) return r.error;
+  }
+
+  const existing = await supabase
+    .from("conference_center_interests")
+    .select("center_id")
+    .eq("conference_id", conferenceId);
+  if (existing.error) return existing.error;
+  const removed = existing.data.map((r) => r.center_id).filter((id) => !centerIds.includes(id));
+  if (removed.length) {
+    const r = await supabase
+      .from("conference_center_interests")
+      .delete()
+      .eq("conference_id", conferenceId)
+      .in("center_id", removed);
+    if (r.error) return r.error;
+  }
+  if (centerIds.length) {
+    const r = await supabase.from("conference_center_interests").upsert(
+      centerIds.map((center_id) => ({
+        conference_id: conferenceId,
+        center_id,
+        relevance: oneOf(form, `relevance:${center_id}`, RELEVANCE) ?? "potential",
+      })),
+    );
+    if (r.error) return r.error;
+  }
+  return null;
+}
+
+export async function createConference(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requirePermission("catalog:edit");
+    const supabase = await createClient();
+    const { data, error } = await supabase.from("conferences").insert(conferenceFields(form)).select("id").single();
+    if (error) return fail(dbMessage(error));
+
+    const linkError = await saveLinks(supabase, data.id, form);
+    if (linkError) return fail(`Conference saved, but themes or centers weren't: ${dbMessage(linkError)}`);
+
+    // Created from a review-queue submission: mark it approved and link it.
+    const submissionId = text(form, "submission_id");
+    if (submissionId) {
+      await supabase
+        .from("intake_submissions")
+        .update({ status: "approved", conference_id: data.id, reviewed_at: new Date().toISOString() })
+        .eq("id", submissionId);
+    }
+
+    revalidatePath("/", "layout");
+    redirect(`/catalog/${data.id}`);
+  });
+}
+
+export async function updateConference(id: string, _: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requirePermission("catalog:edit");
+    const supabase = await createClient();
+    const { error } = await supabase.from("conferences").update(conferenceFields(form)).eq("id", id);
+    if (error) return fail(dbMessage(error));
+    const linkError = await saveLinks(supabase, id, form);
+    if (linkError) return fail(dbMessage(linkError));
+    revalidatePath("/", "layout");
+    redirect(`/catalog/${id}`);
+  });
+}
+
+function editionFields(form: FormData) {
+  const year = Number(text(form, "year"));
+  if (!Number.isInteger(year) || year < 1950 || year > 2100) throw new FormError("Enter a year between 1950 and 2100.");
+  const start = date(form, "start_date");
+  const end = date(form, "end_date");
+  if (start && end && end < start) throw new FormError("The end date is before the start date.");
+  return {
+    year,
+    edition_label: text(form, "edition_label"),
+    start_date: start,
+    end_date: end,
+    venue: text(form, "venue"),
+    city: text(form, "city"),
+    region: text(form, "region"),
+    country: text(form, "country"),
+    format: oneOf(form, "format", FORMATS),
+    edition_url: url(form, "edition_url"),
+    information_status: oneOf(form, "information_status", INFO_STATUSES) ?? "not_researched",
+    notes: text(form, "notes"),
+  };
+}
+
+/** Record where the edition's information came from (FR-08). */
+async function saveSource(supabase: Supabase, conferenceId: string, editionId: string, form: FormData) {
+  const sourceUrl = url(form, "source_url");
+  if (!sourceUrl) return null;
+  const { error } = await supabase.from("source_evidence").insert({
+    conference_id: conferenceId,
+    edition_id: editionId,
+    url: sourceUrl,
+    source_type: "official",
+    last_checked_at: new Date().toISOString(),
+  });
+  return error;
+}
+
+export async function createEdition(conferenceId: string, _: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requirePermission("catalog:edit");
+    const supabase = await createClient();
+    const fields = editionFields(form);
+    const { data, error } = await supabase
+      .from("conference_editions")
+      .insert({
+        ...fields,
+        conference_id: conferenceId,
+        last_verified_at: fields.information_status === "complete" ? new Date().toISOString() : null,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      return fail(
+        error.code === "23505"
+          ? `A ${fields.year} edition already exists. Open it to update it; prior editions are never overwritten.`
+          : dbMessage(error),
+      );
+    }
+    const sourceError = await saveSource(supabase, conferenceId, data.id, form);
+    if (sourceError) return fail(`Edition saved, but the source wasn't: ${dbMessage(sourceError)}`);
+    revalidatePath("/", "layout");
+    return ok(`${fields.year} edition added.`);
+  });
+}
+
+export async function updateEdition(
+  conferenceId: string,
+  editionId: string,
+  _: FormState,
+  form: FormData,
+): Promise<FormState> {
+  return handle(async () => {
+    await requirePermission("catalog:edit");
+    const supabase = await createClient();
+    const fields = editionFields(form);
+    const verified = fields.information_status === "complete";
+    const { error } = await supabase
+      .from("conference_editions")
+      .update({ ...fields, ...(verified ? { last_verified_at: new Date().toISOString() } : {}) })
+      .eq("id", editionId)
+      .eq("conference_id", conferenceId);
+    if (error) return fail(dbMessage(error));
+    const sourceError = await saveSource(supabase, conferenceId, editionId, form);
+    if (sourceError) return fail(`Edition saved, but the source wasn't: ${dbMessage(sourceError)}`);
+    revalidatePath("/", "layout");
+    redirect(`/catalog/${conferenceId}`);
+  });
+}

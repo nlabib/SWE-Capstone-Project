@@ -1,5 +1,4 @@
 import { AccountMenu } from "@/components/shell/account-menu";
-import { DemoBanner } from "@/components/shell/demo-banner";
 import { Sidebar } from "@/components/shell/sidebar";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
@@ -13,7 +12,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <div className="flex min-h-screen flex-col lg:flex-row">
       <Sidebar showAdmin={can(user.role, "admin:manage")} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <DemoBanner />
         <header className="flex h-14 items-center justify-end gap-3 border-b border-line bg-background/95 px-4 sm:px-8">
           <AccountMenu user={user} />
         </header>
