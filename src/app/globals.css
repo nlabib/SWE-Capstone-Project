@@ -1,26 +1,24 @@
 @import "tailwindcss";
 
+/* Light theme from the CCSE CIPP prototype (KSU black and gold). */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f5f6f8;
+  --foreground: #1f2937;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-ink: #111318;
+  --color-gold: #f5c242;
+  --color-gold-dark: #e0ad28;
+  --color-line: #e5e7eb;
+  --color-muted: #667085;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
