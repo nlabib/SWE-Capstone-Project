@@ -168,7 +168,7 @@ function EvaluationTable({
   centers,
   disabled = false,
 }: {
-  criteria: { id: string; name: string }[];
+  criteria: { id: string; name: string; center_id: string | null }[];
   centers: { id: string; code: string }[];
   disabled?: boolean;
 }) {
@@ -177,22 +177,28 @@ function EvaluationTable({
       {criteria.map((cr) => (
         <tr key={cr.id}>
           <Td>{cr.name}</Td>
-          {centers.map((center) => (
-            <Td key={center.id}>
-              <select
-                aria-label={`${cr.name}, ${center.code}`}
-                name={`${center.id}:${cr.id}`}
-                disabled={disabled}
-                className="rounded-lg border border-line bg-white px-2 py-1.5 text-sm disabled:bg-zinc-50"
-              >
-                {RATINGS.map((r) => (
-                  <option key={r} value={r}>
-                    {RATING_LABELS[r]}
-                  </option>
-                ))}
-              </select>
-            </Td>
-          ))}
+          {centers.map((center) =>
+            cr.center_id != null && cr.center_id !== center.id ? (
+              <Td key={center.id} className="text-muted">
+                Not used
+              </Td>
+            ) : (
+              <Td key={center.id}>
+                <select
+                  aria-label={`${cr.name}, ${center.code}`}
+                  name={`${center.id}:${cr.id}`}
+                  disabled={disabled}
+                  className="rounded-lg border border-line bg-white px-2 py-1.5 text-sm disabled:bg-zinc-50"
+                >
+                  {RATINGS.map((r) => (
+                    <option key={r} value={r}>
+                      {RATING_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              </Td>
+            ),
+          )}
         </tr>
       ))}
     </Table>

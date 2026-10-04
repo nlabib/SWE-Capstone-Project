@@ -47,19 +47,22 @@ export async function saveEvaluation(_: FormState, form: FormData): Promise<Form
     const supabase = await createClient();
     const [centers, criteria] = await Promise.all([
       supabase.from("centers").select("id, code").eq("is_active", true),
-      supabase.from("evaluation_criteria").select("id, name, weight").eq("is_active", true).order("sort_order"),
+      supabase.from("evaluation_criteria").select("id, name, weight, center_id").eq("is_active", true).order("sort_order"),
     ]);
     if (centers.error) return fail(dbMessage(centers.error));
     if (criteria.error) return fail(dbMessage(criteria.error));
 
     const rows = centers.data
       .map((center) => {
-        const snapshot = criteria.data.map((c) => ({
-          criterion_id: c.id,
-          name: c.name,
-          weight: c.weight,
-          score: oneOf(form, `${center.id}:${c.id}`, RATINGS) ?? "not_rated",
-        }));
+        // A criterion with a center_id applies to that center only.
+        const snapshot = criteria.data
+          .filter((c) => c.center_id == null || c.center_id === center.id)
+          .map((c) => ({
+            criterion_id: c.id,
+            name: c.name,
+            weight: c.weight,
+            score: oneOf(form, `${center.id}:${c.id}`, RATINGS) ?? "not_rated",
+          }));
         const assessment = text(form, `assessment:${center.id}`);
         const rated = snapshot.some((s) => s.score !== "not_rated");
         return rated || assessment

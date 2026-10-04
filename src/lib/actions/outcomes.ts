@@ -61,7 +61,9 @@ export async function setFollowUpStatus(id: string, form: FormData): Promise<voi
   const status = oneOf(form, "status", Constants.public.Enums.follow_up_status);
   if (!status) return;
   const supabase = await createClient();
-  const { error } = await supabase.from("follow_up_actions").update({ status }).eq("id", id);
+  const { data, error } = await supabase.from("follow_up_actions").update({ status }).eq("id", id).select("id");
   if (error) throw new Error(dbMessage(error));
+  // RLS skips rows you may not change instead of raising an error.
+  if (data.length === 0) throw new Error("You can only update follow-ups you own or that belong to your outcome report.");
   revalidatePath("/", "layout");
 }

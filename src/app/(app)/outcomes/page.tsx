@@ -15,6 +15,7 @@ export default async function OutcomesPage() {
   const user = await requireUser();
   const canSubmit = can(user.role, "outcomes:submit");
   const canFollowUp = can(user.role, "followups:submit");
+  const isAdmin = can(user.role, "admin:manage");
   const [editions, centers, reports, followUps, planning] = await Promise.all([
     listEditionOptions(),
     listCenters(),
@@ -108,7 +109,7 @@ export default async function OutcomesPage() {
                       {f.edition} · {f.owner ?? "Unassigned"}
                       {f.dueDate && ` · due ${formatDate(f.dueDate)}`}
                     </p>
-                    {canFollowUp && (
+                    {canFollowUp && (isAdmin || f.relatedUserIds.includes(user.id)) && (
                       <form action={setFollowUpStatus.bind(null, f.id)} className="mt-2 flex items-center gap-2">
                         <select
                           name="status"

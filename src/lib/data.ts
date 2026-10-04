@@ -264,7 +264,7 @@ export async function listFollowUps() {
     s
       .from("follow_up_actions")
       .select(
-        "id, action, owner_name, due_date, status, outcome_reports!inner(conference_editions!inner(year, conferences!inner(id, name, acronym)))",
+        "id, action, owner_name, owner_id, created_by, due_date, status, outcome_reports!inner(submitted_by, conference_editions!inner(year, conferences!inner(id, name, acronym)))",
       )
       .order("due_date", { nullsFirst: false }),
   );
@@ -275,6 +275,9 @@ export async function listFollowUps() {
     dueDate: f.due_date,
     status: f.status,
     edition: editionName(f.outcome_reports.conference_editions.conferences, f.outcome_reports.conference_editions.year),
+    // Mirrors the update policy: contributors may change actions they own,
+    // created, or that belong to their own outcome report.
+    relatedUserIds: [f.owner_id, f.created_by, f.outcome_reports.submitted_by].filter((id) => id != null),
   }));
 }
 
@@ -320,22 +323,29 @@ const NEXT_ACTION: Partial<Record<InformationStatus, string>> = {
   not_researched: "Research this edition",
 };
 
-/** Editions whose information still needs a person. */
-export async function listEditionsNeedingAttention() {
-  const rows = await query((s) =>
-    s
-      .from("conference_editions")
-      .select(
-        "id, year, information_status, conferences!inner(id, name, acronym, deleted_at, conference_center_interests(centers(code)))",
-      )
-      .is("deleted_at", null)
-      .is("conferences.deleted_at", null)
-      .neq("information_status", "complete")
-      .order("year", { ascending: false })
-      .limit(20),
-  );
+/** Editions whose information still needs a person, most urgent status first. */
+export async function listEditionsNeedingAttention(limit = 20) {
   const order: InformationStatus[] = ["needs_verification", "partial", "not_researched", "not_yet_published"];
-  return rows
+  // One query per status, so the limit applies after the priority order.
+  const groups = await Promise.all(
+    order.map((status) =>
+      query((s) =>
+        s
+          .from("conference_editions")
+          .select(
+            "id, year, information_status, conferences!inner(id, name, acronym, deleted_at, conference_center_interests(centers(code)))",
+          )
+          .is("deleted_at", null)
+          .is("conferences.deleted_at", null)
+          .eq("information_status", status)
+          .order("year", { ascending: false })
+          .limit(limit),
+      ),
+    ),
+  );
+  return groups
+    .flat()
+    .slice(0, limit)
     .map((e) => ({
       id: e.id,
       conferenceId: e.conferences.id,
@@ -343,8 +353,7 @@ export async function listEditionsNeedingAttention() {
       centers: codes(e.conferences.conference_center_interests),
       status: e.information_status,
       nextAction: NEXT_ACTION[e.information_status] ?? "",
-    }))
-    .sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status));
+    }));
 }
 
 export async function getDashboardCounts() {
@@ -355,7 +364,13 @@ export async function getDashboardCounts() {
     return count ?? 0;
   };
   const [conferences, needsVerification, pendingSubmissions, upcomingDeadlines] = await Promise.all([
-    count(supabase.from("conferences").select("id", { count: "exact", head: true }).is("deleted_at", null)),
+    count(
+      supabase
+        .from("conferences")
+        .select("id", { count: "exact", head: true })
+        .is("deleted_at", null)
+        .eq("is_active", true),
+    ),
     count(
       supabase
         .from("conference_editions")
