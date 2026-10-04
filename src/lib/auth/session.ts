@@ -9,6 +9,10 @@ export type CurrentUser = {
   email: string | null;
   fullName: string | null;
   role: Role;
+  // False when an admin has deactivated the account. The database then
+  // grants no access (public.current_user_role() returns null), so the app
+  // treats the user the same way.
+  isActive: boolean;
 };
 
 // The signed-in user and their role, or null. Cached per request, so pages,
@@ -23,7 +27,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // row or table is missing, fall back to the least-privileged role.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, full_name")
+    .select("role, full_name, is_active")
     .eq("id", claims.sub)
     .maybeSingle();
 
@@ -32,13 +36,16 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     email: typeof claims.email === "string" ? claims.email : null,
     fullName: profile?.full_name ?? null,
     role: isRole(profile?.role) ? profile.role : "viewer",
+    isActive: profile?.is_active !== false,
   };
 });
 
-// Use at the top of a page, layout or server action that needs a signed-in user.
+// Use at the top of a page, layout or server action that needs a signed-in,
+// active user.
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (!user.isActive) redirect("/forbidden");
   return user;
 }
 
