@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 
+// Wide tables scroll sideways inside their card on small screens.
 export function Table({ head, children }: { head: ReactNode[]; children: ReactNode }) {
   return (
     <div className="-mx-5 overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm">
+      <table className="w-full min-w-[480px] text-left text-sm">
         <thead>
           <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
             {head.map((h, i) => (

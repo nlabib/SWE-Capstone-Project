@@ -90,3 +90,28 @@ export async function listReviewQueue() {
     .filter((e) => e.informationStatus === "Needs Verification")
     .map((e) => ({ ...e, ...editionLabel(e.id) }));
 }
+
+/** One row per edition, for CSV export and director reports. */
+export async function listEditionExportRows() {
+  const today = new Date().toISOString().slice(0, 10);
+  return demo.editions.map((e) => {
+    const conference = demo.conferences.find((c) => c.id === e.conferenceId);
+    const plans = demo.planningRecords.filter((p) => p.editionId === e.id);
+    const next = demo.deadlines
+      .filter((d) => d.editionId === e.id && d.date >= today)
+      .sort((a, b) => a.date.localeCompare(b.date))[0];
+    return {
+      conference: conference?.name ?? "",
+      acronym: conference?.acronym ?? null,
+      centers: conference?.centers ?? "CCSE",
+      themes: conference?.themes ?? [],
+      year: e.year,
+      startDate: e.startDate,
+      location: e.location,
+      informationStatus: e.informationStatus,
+      planningStatus: plans.map((p) => `${p.center}: ${p.status}`).join("; ") || null,
+      nextDeadline: next ? `${next.type} ${next.date}` : null,
+      nextDeadlineDate: next?.date ?? null,
+    };
+  });
+}

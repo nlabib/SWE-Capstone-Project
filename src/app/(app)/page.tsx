@@ -45,7 +45,7 @@ export default async function DashboardPage() {
         Plan / Budget → Monitor Deadlines → Attend → Document Outcomes → Follow Up → Use History
       </p>
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
         <Stat label="Known Conferences" value={conferences.length} note="Full list arrives with the legacy import" />
         <Stat label="Needs Verification" value={review.length} note="Editions awaiting human review" />
         <Stat label="Upcoming Deadlines" value={upcoming.length} note="Across all editions" />
