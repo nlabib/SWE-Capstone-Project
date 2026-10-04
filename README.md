@@ -6,14 +6,29 @@ CCSE Conference Intelligence & Planning Platform (capstone). Next.js (App Router
 
 1. `npm install`
 2. Copy `.env.example` to `.env.local` and fill in your Supabase URL and anon (publishable) key from the Supabase dashboard (Project Settings > API).
-3. `npm run dev` and open http://localhost:3000. The home page shows whether Supabase is connected.
+3. `npm run dev` and open http://localhost:3000. You'll be sent to `/login`; sign in to reach the home page, which shows whether Supabase is connected.
+4. `npm test` runs the unit tests.
 
 ## Supabase clients
 
 - `src/lib/supabase/client.ts`: for Client Components (browser).
 - `src/lib/supabase/server.ts`: for Server Components, Server Actions and Route Handlers.
-- `src/proxy.ts`: refreshes the auth session cookie on each request.
+- `src/proxy.ts`: refreshes the auth session cookie on each request and sends signed-out users to `/login`.
 - `src/lib/supabase/database.types.ts`: generated TypeScript types for the schema. Both clients are typed with it, so `supabase.from("conferences")` autocompletes columns.
+
+## Sign-in and roles
+
+Users sign in with email and password (Supabase Auth). There is no self sign-up: create accounts in Supabase under Authentication > Users > Add user.
+
+Roles come from the SDS (FR-24) and are stored in `public.profiles.role`:
+
+- `admin`: Program Coordinator / Administrator, full access.
+- `contributor`: Faculty / Conference Contributor, can recommend conferences and submit outcomes and follow-ups.
+- `viewer`: read-only. Also used when a user has no profile row.
+
+To make someone an admin: `update public.profiles set role = 'admin' where email = 'them@kennesaw.edu';`
+
+In code, use `requireUser()`, `requireRole("admin")` or `requirePermission("catalog:edit")` from `src/lib/auth/session.ts` at the top of a page, layout or server action. `can(role, permission)` in `src/lib/auth/roles.ts` is for showing or hiding UI. `<SignOutButton />` lives in `src/components/auth`.
 
 ## Database
 
@@ -25,15 +40,9 @@ npx supabase gen types typescript --project-id nlzkavevdrzqczkexdjd > src/lib/su
 
 Main tables: `conferences` (stable identity) and `conference_editions` (one per year, never overwritten), `themes`, `centers`, `conference_center_interests`, `source_evidence`, `intake_submissions` and `extraction_suggestions` (review queue), `evaluation_criteria`, `edition_evaluations`, `planning_records`, `deadlines`, `alert_configurations`, `report_subscriptions`, `outcome_reports`, `follow_up_actions`, `profiles` and `audit_log`.
 
-Roles live in `profiles.role`, and row level security enforces them:
+Row level security enforces the roles above: anon sees nothing; every role reads the catalog, plans, deadlines and outcomes; admins write everything; contributors can submit intake requests and source URLs and write their own outcome reports and follow-ups; report subscriptions and the audit log are admin-only.
 
-| Role | Can do |
-| --- | --- |
-| `admin` (Program Coordinator) | Read and write everything, review the intake queue, manage users and report subscriptions. |
-| `contributor` (Faculty) | Read everything; submit URLs and recommendations; write their own outcome reports and follow-ups. |
-| `viewer` (read-only) | Read the catalog, plans, deadlines and outcomes. |
-
-A profile is created automatically on sign-up. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role.
+A profile row is created automatically when an account is added. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role. Only admins can change a role.
 
 ## Deployment
 
