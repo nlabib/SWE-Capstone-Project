@@ -25,6 +25,8 @@ Roles come from the SDS (FR-24) and are stored in `public.profiles.role`:
 - `contributor`: Faculty / Conference Contributor, can recommend conferences and submit outcomes and follow-ups.
 - `viewer`: read-only. Also used when a user has no profile row.
 
+If an admin sets `profiles.is_active` to false, that user can still sign in, but `requireUser()` sends them to a "deactivated" notice and the database grants them no data.
+
 To make someone an admin: `update public.profiles set role = 'admin' where email = 'them@kennesaw.edu';`
 
 In code, use `requireUser()`, `requireRole("admin")` or `requirePermission("catalog:edit")` from `src/lib/auth/session.ts` at the top of a page, layout or server action. `can(role, permission)` in `src/lib/auth/roles.ts` is for showing or hiding UI. `<SignOutButton />` lives in `src/components/auth`.
