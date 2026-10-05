@@ -48,11 +48,11 @@ export async function addUser(_: FormState, form: FormData): Promise<FormState> 
     const supabase = await createClient();
     const { error: profileError } = await supabase
       .from("profiles")
-      .update({ role: newRole, center_id, full_name })
+      .update({ role: newRole, center_id, full_name, is_active: true, pending_approval: false })
       .eq("id", data.user.id);
     if (profileError) return fail(`Account created, but setting the role failed: ${dbMessage(profileError)}`);
 
-    revalidatePath("/admin/users");
+    revalidatePath("/admin", "layout");
     return ok(`Added ${email}. Share the temporary password with them privately and ask them to change it.`);
   });
 }
@@ -73,12 +73,48 @@ export async function updateUser(_: FormState, form: FormData): Promise<FormStat
     const supabase = await createClient();
     const { error } = await supabase
       .from("profiles")
-      .update({ full_name: text(form, "full_name"), role: newRole, center_id: text(form, "center_id"), is_active })
+      .update({ full_name: text(form, "full_name"), role: newRole, center_id: text(form, "center_id"), is_active, pending_approval: false })
       .eq("id", id);
     if (error) return fail(dbMessage(error));
 
-    revalidatePath("/admin/users");
+    revalidatePath("/admin", "layout");
     return ok("Saved.");
+  });
+}
+
+/** Approve a self sign-up: give them a role (and center) and let them in. */
+export async function approveUser(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requireRole("admin");
+    const id = text(form, "id");
+    if (!id) throw new FormError("Missing user.");
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("profiles")
+      .update({ role: role(form), center_id: text(form, "center_id"), is_active: true, pending_approval: false })
+      .eq("id", id)
+      .eq("pending_approval", true);
+    if (error) return fail(dbMessage(error));
+    revalidatePath("/admin", "layout");
+    return ok("Approved. They can sign in now.");
+  });
+}
+
+/** Reject a self sign-up. The account stays deactivated; an admin can turn it on later. */
+export async function rejectUser(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requireRole("admin");
+    const id = text(form, "id");
+    if (!id) throw new FormError("Missing user.");
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("profiles")
+      .update({ is_active: false, pending_approval: false })
+      .eq("id", id)
+      .eq("pending_approval", true);
+    if (error) return fail(dbMessage(error));
+    revalidatePath("/admin", "layout");
+    return ok("Rejected.");
   });
 }
 

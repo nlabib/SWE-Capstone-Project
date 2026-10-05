@@ -8,6 +8,7 @@ export default async function ForbiddenPage() {
   // Not requireUser(): it sends deactivated users here, which would loop.
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  if (user.pendingApproval) redirect("/pending");
 
   return (
     <main className="flex flex-1 items-center justify-center p-8">

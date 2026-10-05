@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, Notice } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/form";
-import { addUser, updateUser } from "@/lib/actions/admin";
+import { addUser, approveUser, rejectUser, updateUser } from "@/lib/actions/admin";
 import { MIN_PASSWORD_LENGTH } from "@/lib/admin/lists";
 import { listAllCenters, listUsers } from "@/lib/admin/queries";
 import { ROLE_LABELS, ROLES } from "@/lib/auth/roles";
@@ -18,7 +18,9 @@ const roleOptions = ROLES.map((r) => ({ value: r, label: ROLE_LABELS[r] }));
 
 export default async function UsersPage() {
   const me = await requireRole("admin");
-  const [users, centers] = await Promise.all([listUsers(), listAllCenters()]);
+  const [allUsers, centers] = await Promise.all([listUsers(), listAllCenters()]);
+  const pending = allUsers.filter((u) => u.pending_approval);
+  const users = allUsers.filter((u) => !u.pending_approval);
   const centerOptions = centers.map((c) => ({ value: c.id, label: `${c.code}: ${c.name}` }));
   const canAdd = hasServiceRoleKey();
 
@@ -26,11 +28,41 @@ export default async function UsersPage() {
     <>
       <PageHeader
         title="Users"
-        description="Add accounts, set each person's role and center, and deactivate people who should no longer have access."
+        description="Approve sign-ups, add accounts, set each person's role and center, and deactivate people who should no longer have access."
         actions={<ButtonLink href="/admin">Back to Admin</ButtonLink>}
       />
 
       <div className="space-y-4">
+        {pending.length > 0 && (
+          <Card title={`Waiting for Approval (${pending.length})`}>
+            <ul className="divide-y divide-line">
+              {pending.map((u) => (
+                <li key={u.id} className="py-4 first:pt-0 last:pb-0">
+                  <p className="mb-2">
+                    <span className="font-medium">{u.full_name ?? "No name given"}</span>{" "}
+                    <span className="text-muted">{u.email}</span>
+                    <span className="block text-xs text-muted">Signed up {new Date(u.created_at).toLocaleDateString("en-US", { dateStyle: "medium" })}</span>
+                  </p>
+                  <div className="flex flex-wrap items-end gap-4">
+                    <ActionForm action={approveUser} submitLabel="Approve" variant="gold" resetOnSuccess={false} className="grid items-end gap-3 sm:grid-cols-2">
+                      <input type="hidden" name="id" value={u.id} />
+                      <Field label="Role">
+                        <Select name="role" options={roleOptions} defaultValue="viewer" />
+                      </Field>
+                      <Field label="Center">
+                        <Select name="center_id" options={centerOptions} placeholder="None" />
+                      </Field>
+                    </ActionForm>
+                    <ActionForm action={rejectUser} submitLabel="Reject" resetOnSuccess={false}>
+                      <input type="hidden" name="id" value={u.id} />
+                    </ActionForm>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <Card title="Add a User">
           {canAdd ? (
             <ActionForm action={addUser} submitLabel="Add user" variant="gold" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

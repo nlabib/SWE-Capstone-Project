@@ -8,6 +8,7 @@ import { requireRole } from "@/lib/auth/session";
 import { listAlertConfigurations, listCenters, listDeadlineTypes, listEvaluationCriteria, listPlanningStatuses, listThemes } from "@/lib/data";
 import { INFORMATION_STATUS_LABELS } from "@/lib/domain";
 import { checkSupabase } from "@/lib/supabase/health";
+import { countPendingUsers } from "@/lib/admin/queries";
 
 const ROLE_DETAILS: Record<(typeof ROLES)[number], string> = {
   admin: "Create and edit records, approve submissions, maintain criteria, statuses and deadlines, configure reports, manage users.",
@@ -34,7 +35,7 @@ function Vocabulary({ title, items, editHref }: { title: string; items: readonly
 export default async function AdminPage() {
   await requireRole("admin");
   await connection(); // live Supabase check on every request
-  const [supabase, themes, centers, planning, deadlineTypes, criteria, alerts] = await Promise.all([
+  const [supabase, themes, centers, planning, deadlineTypes, criteria, alerts, pendingUsers] = await Promise.all([
     checkSupabase(),
     listThemes(),
     listCenters(),
@@ -42,6 +43,7 @@ export default async function AdminPage() {
     listDeadlineTypes(),
     listEvaluationCriteria(),
     listAlertConfigurations(),
+    countPendingUsers(),
   ]);
 
   return (
@@ -51,7 +53,9 @@ export default async function AdminPage() {
         description="Users, roles, vocabularies and thresholds."
         actions={
           <>
-            <ButtonLink href="/admin/users" variant="gold">Manage users</ButtonLink>
+            <ButtonLink href="/admin/users" variant="gold">
+              {pendingUsers > 0 ? `Manage users (${pendingUsers} waiting)` : "Manage users"}
+            </ButtonLink>
             <ButtonLink href="/admin/lists">Edit lists</ButtonLink>
           </>
         }

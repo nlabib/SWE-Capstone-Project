@@ -1058,6 +1058,7 @@ export type Database = {
           full_name: string | null
           id: string
           is_active: boolean
+          pending_approval: boolean
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
         }
@@ -1068,6 +1069,7 @@ export type Database = {
           full_name?: string | null
           id: string
           is_active?: boolean
+          pending_approval?: boolean
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
         }
@@ -1078,6 +1080,7 @@ export type Database = {
           full_name?: string | null
           id?: string
           is_active?: boolean
+          pending_approval?: boolean
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
         }

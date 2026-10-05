@@ -18,7 +18,7 @@ CCSE Conference Intelligence & Planning Platform (capstone). Next.js (App Router
 
 ## Sign-in and roles
 
-Users sign in with email and password (Supabase Auth). There is no self sign-up: admins add people on **Admin > Users** with a temporary password, and everyone can change their own password from the link under their name in the top bar. Adding users needs `SUPABASE_SERVICE_ROLE_KEY` set on the server (Vercel: Project Settings > Environment Variables); without it, add accounts in Supabase under Authentication > Users and set their role on Admin > Users. Never expose that key to the browser.
+Users sign in with email and password (Supabase Auth). Anyone can request an account at `/signup`; it starts inactive and pending, the person sees a "waiting for approval" page, and an admin approves (choosing a role and center) or rejects it on **Admin > Users**. Only the very first account ever created becomes admin automatically (migration `20261005170000_signup_approval.sql`). Admins can also add people directly with a temporary password, and everyone can change their own password from the link under their name in the top bar. Adding users needs `SUPABASE_SERVICE_ROLE_KEY` set on the server (Vercel: Project Settings > Environment Variables); without it, add accounts in Supabase under Authentication > Users and set their role on Admin > Users. Never expose that key to the browser.
 
 Admins edit themes, planning statuses and deadline types on **Admin > Lists**. Items are retired rather than deleted, because existing records still refer to them.
 
