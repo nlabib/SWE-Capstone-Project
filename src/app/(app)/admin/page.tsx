@@ -57,6 +57,7 @@ export default async function AdminPage() {
               {pendingUsers > 0 ? `Manage users (${pendingUsers} waiting)` : "Manage users"}
             </ButtonLink>
             <ButtonLink href="/admin/lists">Edit lists</ButtonLink>
+            <ButtonLink href="/admin/import">Import legacy list</ButtonLink>
           </>
         }
       />
