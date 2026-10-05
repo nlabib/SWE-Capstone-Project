@@ -3,17 +3,27 @@ import { daysUntil, formatDate, todayIso } from "@/lib/domain";
 import type { EmailSender } from "@/lib/email/sender";
 import type { Database } from "@/lib/supabase/database.types";
 import { appUrl, editionLabel, emailLayout, htmlTable } from "./format";
+import { fetchAll } from "./paged";
 import { addDays, reminderWindow } from "./schedule";
 
 // Daily alert scan (FR-15, FR-16). Works out which deadline reminders and
 // new-conference notices are due, records each as an in-app alert_events row,
 // and emails a digest to each recipient. Re-running is safe: dedupe_key keeps
-// an alert from firing twice.
+// an alert from firing twice, and email_deliveries records who has been
+// told, so a later run retries only the recipients a failed or cut-short run
+// missed.
 
 export type Db = SupabaseClient<Database>;
 
 /** New conferences added in the last week get a notice (once each). */
 const NEW_CONFERENCE_LOOKBACK_DAYS = 7;
+
+/**
+ * An alert raised at least this long ago whose email didn't reach someone is
+ * retried on the next run. Longer than any run can last, so a run never
+ * re-sends what another run is still sending.
+ */
+const RETRY_AFTER_MS = 15 * 60 * 1000;
 
 export interface PlannedAlert {
   dedupeKey: string;
@@ -42,6 +52,13 @@ const unique = (values: (string | null | undefined)[]) => [...new Set(values.fil
 
 /** Everything the scan would raise right now that hasn't been raised before. */
 export async function planAlerts(db: Db, now = new Date()): Promise<PlannedAlert[]> {
+  const due = await planDueAlerts(db, now);
+  const raised = await raisedEvents(db, due.map((p) => p.dedupeKey));
+  return due.filter((p) => !raised.has(p.dedupeKey));
+}
+
+/** Every alert that is due right now, whether or not an earlier run raised it. */
+async function planDueAlerts(db: Db, now: Date): Promise<PlannedAlert[]> {
   const today = todayIso(now);
   const configs = check(
     await db
@@ -53,8 +70,8 @@ export async function planAlerts(db: Db, now = new Date()): Promise<PlannedAlert
   const conferenceConfigs = configs.filter((c) => c.kind === "new_conference");
   if (deadlineConfigs.length === 0 && conferenceConfigs.length === 0) return [];
 
-  const people = check(
-    await db.from("profiles").select("id, email, role, center_id").eq("is_active", true).not("email", "is", null),
+  const people = await fetchAll((from, to) =>
+    db.from("profiles").select("id, email, role, center_id").eq("is_active", true).not("email", "is", null).order("id").range(from, to),
   );
   const admins = unique(people.filter((p) => p.role === "admin").map((p) => p.email));
   const centerMembers = (centerIds: string[]) =>
@@ -64,8 +81,8 @@ export async function planAlerts(db: Db, now = new Date()): Promise<PlannedAlert
 
   if (deadlineConfigs.length > 0) {
     const horizon = Math.max(...deadlineConfigs.flatMap((c) => c.reminder_days));
-    const deadlines = check(
-      await db
+    const deadlines = await fetchAll((from, to) =>
+      db
         .from("deadlines")
         .select(
           "id, due_date, deadline_type, center_id, owner_id, deadline_types(label), centers(code), conference_editions!inner(id, year, deleted_at, conferences!inner(id, name, acronym, deleted_at, conference_themes(theme_id), conference_center_interests(center_id)))",
@@ -74,7 +91,9 @@ export async function planAlerts(db: Db, now = new Date()): Promise<PlannedAlert
         .lte("due_date", addDays(today, horizon))
         .neq("verification_status", "rejected")
         .is("conference_editions.deleted_at", null)
-        .is("conference_editions.conferences.deleted_at", null),
+        .is("conference_editions.conferences.deleted_at", null)
+        .order("id")
+        .range(from, to),
     );
 
     for (const config of deadlineConfigs) {
@@ -118,12 +137,14 @@ export async function planAlerts(db: Db, now = new Date()): Promise<PlannedAlert
 
   if (conferenceConfigs.length > 0) {
     const since = new Date(now.getTime() - NEW_CONFERENCE_LOOKBACK_DAYS * 86_400_000).toISOString();
-    const conferences = check(
-      await db
+    const conferences = await fetchAll((from, to) =>
+      db
         .from("conferences")
         .select("id, name, acronym, created_at, conference_themes(theme_id), conference_center_interests(center_id, centers(code))")
         .is("deleted_at", null)
-        .gte("created_at", since),
+        .gte("created_at", since)
+        .order("id")
+        .range(from, to),
     );
     for (const config of conferenceConfigs) {
       for (const c of conferences) {
@@ -153,16 +174,33 @@ export async function planAlerts(db: Db, now = new Date()): Promise<PlannedAlert
     }
   }
 
-  if (planned.length === 0) return [];
+  return planned;
+}
 
-  // Drop anything already raised.
-  const seen = new Set<string>();
-  const keys = planned.map((p) => p.dedupeKey);
+/** The alert_events rows already raised for these dedupe keys. */
+async function raisedEvents(db: Db, keys: string[]): Promise<Map<string, { id: string; createdAt: string }>> {
+  const raised = new Map<string, { id: string; createdAt: string }>();
   for (let i = 0; i < keys.length; i += 100) {
-    const rows = check(await db.from("alert_events").select("dedupe_key").in("dedupe_key", keys.slice(i, i + 100)));
-    rows.forEach((r) => seen.add(r.dedupe_key));
+    const rows = check(await db.from("alert_events").select("id, dedupe_key, created_at").in("dedupe_key", keys.slice(i, i + 100)));
+    rows.forEach((r) => raised.set(r.dedupe_key, { id: r.id, createdAt: r.created_at }));
   }
-  return planned.filter((p) => !seen.has(p.dedupeKey));
+  return raised;
+}
+
+/** "recipient|alert event id" pairs that already got an email (or were skipped for lack of a key). */
+async function deliveredPairs(db: Db, eventIds: string[]): Promise<Set<string>> {
+  const done = new Set<string>();
+  for (let i = 0; i < eventIds.length; i += 100) {
+    const rows = check(
+      await db
+        .from("email_deliveries")
+        .select("recipient_email, alert_event_ids")
+        .in("status", ["sent", "skipped"])
+        .overlaps("alert_event_ids", eventIds.slice(i, i + 100)),
+    );
+    for (const r of rows) for (const id of r.alert_event_ids) done.add(`${r.recipient_email.toLowerCase()}|${id}`);
+  }
+  return done;
 }
 
 export interface AlertEmail {
@@ -229,66 +267,109 @@ export function buildAlertEmails(alerts: PlannedAlert[], env?: Record<string, st
   return [...byKey.values()];
 }
 
+/**
+ * Earlier alerts narrowed to the recipients who haven't had them yet; alerts
+ * everyone already got are dropped. `delivered` holds "recipient|event id".
+ */
+export function owedRetries(
+  stale: PlannedAlert[],
+  raised: Map<string, { id: string }>,
+  delivered: Set<string>,
+): PlannedAlert[] {
+  const out: PlannedAlert[] = [];
+  for (const p of stale) {
+    const id = raised.get(p.dedupeKey)?.id;
+    if (!id) continue;
+    const owed = p.recipients.filter((to) => !delivered.has(`${to.toLowerCase()}|${id}`));
+    if (owed.length) out.push({ ...p, recipients: owed });
+  }
+  return out;
+}
+
 export interface AlertRunSummary {
   alertsRaised: number;
+  /** Alerts from earlier runs re-sent to recipients those runs missed. */
+  alertsRetried: number;
   emailsSent: number;
   emailsSkipped: number;
   emailsFailed: number;
   emailNote?: string;
 }
 
-/** Raise and email everything planAlerts finds. Needs the service-role client. */
+/**
+ * Raise and email everything due, and retry earlier alerts for anyone whose
+ * email failed or was never attempted. Needs the service-role client.
+ */
 export async function runAlerts(db: Db, sender: EmailSender, now = new Date()): Promise<AlertRunSummary> {
-  const planned = await planAlerts(db, now);
-  const summary: AlertRunSummary = { alertsRaised: 0, emailsSent: 0, emailsSkipped: 0, emailsFailed: 0 };
-  if (planned.length === 0) return summary;
+  const due = await planDueAlerts(db, now);
+  const summary: AlertRunSummary = { alertsRaised: 0, alertsRetried: 0, emailsSent: 0, emailsSkipped: 0, emailsFailed: 0 };
+  if (due.length === 0) return summary;
+
+  const earlier = await raisedEvents(db, due.map((p) => p.dedupeKey));
+  const fresh = due.filter((p) => !earlier.has(p.dedupeKey));
 
   // ignoreDuplicates returns only rows this run inserted, so a concurrent run
-  // can't email the same alert twice.
-  const inserted = check(
-    await db
-      .from("alert_events")
-      .upsert(
-        planned.map((p) => ({
-          dedupe_key: p.dedupeKey,
-          kind: p.kind,
-          alert_configuration_id: p.configId,
-          deadline_id: p.deadlineId,
-          conference_id: p.conferenceId,
-          edition_id: p.editionId,
-          center_id: p.centerId,
-          window_days: p.windowDays,
-          due_date: p.dueDate,
-          title: p.title,
-          detail: p.detail,
-        })),
-        { onConflict: "dedupe_key", ignoreDuplicates: true },
+  // can't email the same new alert twice.
+  const inserted = fresh.length
+    ? check(
+        await db
+          .from("alert_events")
+          .upsert(
+            fresh.map((p) => ({
+              dedupe_key: p.dedupeKey,
+              kind: p.kind,
+              alert_configuration_id: p.configId,
+              deadline_id: p.deadlineId,
+              conference_id: p.conferenceId,
+              edition_id: p.editionId,
+              center_id: p.centerId,
+              window_days: p.windowDays,
+              due_date: p.dueDate,
+              title: p.title,
+              detail: p.detail,
+            })),
+            { onConflict: "dedupe_key", ignoreDuplicates: true },
+          )
+          .select("id, dedupe_key"),
       )
-      .select("id, dedupe_key"),
-  );
+    : [];
   const ids = new Map(inserted.map((r) => [r.dedupe_key, r.id]));
-  const raised = planned.filter((p) => ids.has(p.dedupeKey));
+  const raised = fresh.filter((p) => ids.has(p.dedupeKey));
   summary.alertsRaised = raised.length;
 
-  const deliveries: Database["public"]["Tables"]["email_deliveries"]["Insert"][] = [];
-  for (const email of buildAlertEmails(raised)) {
+  // Earlier alerts, old enough that their run has finished, still owed to someone.
+  const stale = due.filter((p) => {
+    const e = earlier.get(p.dedupeKey);
+    return e && now.getTime() - Date.parse(e.createdAt) >= RETRY_AFTER_MS;
+  });
+  const delivered = await deliveredPairs(db, stale.map((p) => earlier.get(p.dedupeKey)!.id));
+  const retries = owedRetries(stale, earlier, delivered);
+  for (const p of retries) ids.set(p.dedupeKey, earlier.get(p.dedupeKey)!.id);
+  summary.alertsRetried = retries.length;
+
+  for (const email of buildAlertEmails([...raised, ...retries])) {
     const result = await sender.send({ to: email.to, subject: email.subject, html: email.html, text: email.text });
     if (result.status === "sent") summary.emailsSent++;
     else if (result.status === "skipped") {
       summary.emailsSkipped++;
       summary.emailNote = result.reason;
     } else summary.emailsFailed++;
-    deliveries.push({
-      kind: email.kind,
-      recipient_email: email.to,
-      subject: email.subject,
-      status: result.status,
-      provider: sender.provider,
-      provider_message_id: result.status === "sent" ? result.id : null,
-      error: result.status === "failed" ? result.error : result.status === "skipped" ? result.reason : null,
-      alert_event_ids: email.alerts.map((a) => ids.get(a.dedupeKey)!),
-    });
+    // Record each send as it happens, so a run cut short still knows who was told.
+    check(
+      await db
+        .from("email_deliveries")
+        .insert({
+          kind: email.kind,
+          recipient_email: email.to,
+          subject: email.subject,
+          status: result.status,
+          provider: sender.provider,
+          provider_message_id: result.status === "sent" ? result.id : null,
+          error: result.status === "failed" ? result.error : result.status === "skipped" ? result.reason : null,
+          alert_event_ids: email.alerts.map((a) => ids.get(a.dedupeKey)!),
+        })
+        .select("id"),
+    );
   }
-  if (deliveries.length) check(await db.from("email_deliveries").insert(deliveries).select("id"));
   return summary;
 }

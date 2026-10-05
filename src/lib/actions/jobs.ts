@@ -12,8 +12,9 @@ import { fail, ok, type FormState } from "@/lib/forms";
 function describe(job: JobName, summary: Record<string, unknown>): string {
   const note = typeof summary.emailNote === "string" ? ` ${summary.emailNote}` : "";
   if (job === "deadline_alerts") {
-    const s = summary as { alertsRaised: number; emailsSent: number; emailsSkipped: number; emailsFailed: number };
-    return `Raised ${s.alertsRaised} alert${s.alertsRaised === 1 ? "" : "s"}; ${s.emailsSent} email(s) sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed.${note}`;
+    const s = summary as { alertsRaised: number; alertsRetried?: number; emailsSent: number; emailsSkipped: number; emailsFailed: number };
+    const retried = s.alertsRetried ? `, retried ${s.alertsRetried}` : "";
+    return `Raised ${s.alertsRaised} alert${s.alertsRaised === 1 ? "" : "s"}${retried}; ${s.emailsSent} email(s) sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed.${note}`;
   }
   const s = summary as { due: number; sent: number; skipped: number; failed: number };
   return `${s.due} report(s) due; ${s.sent} sent, ${s.skipped} skipped, ${s.failed} failed.${note}`;

@@ -28,7 +28,7 @@ function formatTime(iso: string | null) {
 function summaryText(job: string, summary: unknown): string {
   const s = (summary ?? {}) as Record<string, number | string | undefined>;
   if (job === "deadline_alerts" && s.alertsRaised != null) {
-    return `${s.alertsRaised} alerts, ${s.emailsSent} sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed`;
+    return `${s.alertsRaised} alerts${s.alertsRetried ? ` (+${s.alertsRetried} retried)` : ""}, ${s.emailsSent} sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed`;
   }
   if (job === "director_reports" && s.due != null) {
     return `${s.due} due, ${s.sent} sent, ${s.skipped} skipped, ${s.failed} failed`;

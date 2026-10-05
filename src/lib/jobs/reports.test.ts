@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CSV_HEADER, buildReport, type ReportData, type ReportSubscription } from "./reports.ts";
-import { buildAlertEmails, type PlannedAlert } from "./alerts.ts";
+import { buildAlertEmails, owedRetries, type PlannedAlert } from "./alerts.ts";
+import { fetchAll } from "./paged.ts";
 
 const CAC = "c-cac";
 const CDSA = "c-cdsa";
@@ -126,4 +127,60 @@ test("alert digests group by recipient and kind", () => {
   assert.equal(admin.find((e) => e.kind === "deadline_alerts")?.alerts.length, 2);
   assert.equal(emails.find((e) => e.to === "owner@x.edu")?.alerts.length, 1);
   assert.equal(admin.find((e) => e.kind === "new_conferences")?.subject, "New conference: ICML");
+});
+
+test("retries go only to recipients an earlier run didn't reach", () => {
+  const alert = (key: string, recipients: string[]): PlannedAlert => ({
+    dedupeKey: key,
+    kind: "deadline",
+    configId: "a",
+    configName: "Default",
+    conferenceId: "k1",
+    editionId: "e1",
+    deadlineId: key,
+    centerId: null,
+    centerCode: null,
+    windowDays: 7,
+    dueDate: "2026-10-10",
+    daysLeft: 5,
+    title: `Conf: ${key}`,
+    detail: "",
+    recipients,
+  });
+  const raised = new Map([
+    ["half", { id: "ev-half" }],
+    ["done", { id: "ev-done" }],
+    ["none", { id: "ev-none" }],
+  ]);
+  // "half": the admin got it, the owner's send failed. "done": everyone got it.
+  // "none": the run stopped before sending anything.
+  const delivered = new Set(["admin@x.edu|ev-half", "admin@x.edu|ev-done", "owner@x.edu|ev-done"]);
+  const retries = owedRetries(
+    [alert("half", ["Admin@x.edu", "owner@x.edu"]), alert("done", ["admin@x.edu", "owner@x.edu"]), alert("none", ["admin@x.edu"])],
+    raised,
+    delivered,
+  );
+  assert.deepEqual(
+    retries.map((r) => [r.dedupeKey, r.recipients]),
+    [
+      ["half", ["owner@x.edu"]],
+      ["none", ["admin@x.edu"]],
+    ],
+  );
+});
+
+test("fetchAll keeps reading pages past the 1,000 row cap", async () => {
+  const rows = Array.from({ length: 2345 }, (_, i) => i);
+  const asked: [number, number][] = [];
+  const got = await fetchAll(async (from, to) => {
+    asked.push([from, to]);
+    return { data: rows.slice(from, to + 1), error: null };
+  });
+  assert.equal(got.length, 2345);
+  assert.deepEqual(asked, [
+    [0, 999],
+    [1000, 1999],
+    [2000, 2999],
+  ]);
+  await assert.rejects(fetchAll(async () => ({ data: null, error: { message: "boom" } })), /boom/);
 });

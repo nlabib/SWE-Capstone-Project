@@ -3,6 +3,7 @@ import { REPORT_SECTIONS, formatDate, formatMoney, todayIso, type ReportFrequenc
 import type { EmailSender } from "@/lib/email/sender";
 import type { Db } from "./alerts";
 import { appUrl, editionLabel, emailLayout, escapeHtml, htmlTable } from "./format";
+import { fetchAll } from "./paged";
 import { addDays, isDue, nextSendAt, reportSince } from "./schedule";
 
 // Recurring director reports (FR-17, FR-18). loadReportData() reads every
@@ -60,32 +61,61 @@ const codesOf = (rows: { centers: { code: string } | null }[]) =>
 export async function loadReportData(db: Db, now = new Date()): Promise<ReportData> {
   const today = todayIso(now);
   const [conferences, editions, planning, deadlines, outcomes, followUps] = await Promise.all([
-    db
-      .from("conferences")
-      .select("id, name, acronym, created_at, conference_center_interests(center_id, centers(code))")
-      .is("deleted_at", null),
-    db
-      .from("conference_editions")
-      .select("id, year, start_date, city, country, conferences!inner(id, name, acronym, deleted_at, conference_center_interests(center_id))")
-      .is("deleted_at", null)
-      .is("conferences.deleted_at", null),
-    db.from("planning_records").select("edition_id, center_id, status_code, estimated_total, planning_statuses(label), centers(code)"),
-    db
-      .from("deadlines")
-      .select("edition_id, due_date, center_id, deadline_types(label), centers(code)")
-      .gte("due_date", today)
-      .lte("due_date", addDays(today, 366))
-      .neq("verification_status", "rejected")
-      .order("due_date"),
-    db.from("outcome_reports").select("edition_id, center_id, created_at, overall_assessment, centers(code)").gte("created_at", addDays(today, -400)),
-    db
-      .from("follow_up_actions")
-      .select("action, owner_name, due_date, status, outcome_reports!inner(edition_id, center_id, centers(code))")
-      .in("status", ["open", "in_progress"]),
+    fetchAll((from, to) =>
+      db
+        .from("conferences")
+        .select("id, name, acronym, created_at, conference_center_interests(center_id, centers(code))")
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      db
+        .from("conference_editions")
+        .select("id, year, start_date, city, country, conferences!inner(id, name, acronym, deleted_at, conference_center_interests(center_id))")
+        .is("deleted_at", null)
+        .is("conferences.deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      db
+        .from("planning_records")
+        .select("edition_id, center_id, status_code, estimated_total, planning_statuses(label), centers(code)")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      db
+        .from("deadlines")
+        .select("edition_id, due_date, center_id, deadline_types(label), centers(code)")
+        .gte("due_date", today)
+        .lte("due_date", addDays(today, 366))
+        .neq("verification_status", "rejected")
+        .order("due_date")
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      db
+        .from("outcome_reports")
+        .select("edition_id, center_id, created_at, overall_assessment, centers(code)")
+        .gte("created_at", addDays(today, -400))
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAll((from, to) =>
+      db
+        .from("follow_up_actions")
+        .select("action, owner_name, due_date, status, outcome_reports!inner(edition_id, center_id, centers(code))")
+        .in("status", ["open", "in_progress"])
+        .order("id")
+        .range(from, to),
+    ),
   ]);
 
   const editionMap: ReportData["editions"] = new Map();
-  for (const e of check(editions)) {
+  for (const e of editions) {
     editionMap.set(e.id, {
       label: editionLabel(e.conferences, e.year),
       conferenceId: e.conferences.id,
@@ -98,7 +128,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
 
   return {
     today,
-    conferences: check(conferences).map((c) => ({
+    conferences: conferences.map((c) => ({
       id: c.id,
       label: editionLabel(c, null),
       createdAt: c.created_at,
@@ -106,7 +136,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
       centerCodes: codesOf(c.conference_center_interests),
     })),
     editions: editionMap,
-    planning: check(planning)
+    planning: planning
       .filter((p) => editionMap.has(p.edition_id))
       .map((p) => ({
         editionId: p.edition_id,
@@ -116,7 +146,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
         status: p.planning_statuses?.label ?? p.status_code,
         total: p.estimated_total,
       })),
-    deadlines: check(deadlines)
+    deadlines: deadlines
       .filter((d) => editionMap.has(d.edition_id))
       .map((d) => ({
         editionId: d.edition_id,
@@ -125,7 +155,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
         centerId: d.center_id,
         centerCode: d.centers?.code ?? null,
       })),
-    outcomes: check(outcomes)
+    outcomes: outcomes
       .filter((o) => editionMap.has(o.edition_id))
       .map((o) => ({
         editionId: o.edition_id,
@@ -134,7 +164,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
         createdAt: o.created_at,
         assessment: o.overall_assessment,
       })),
-    followUps: check(followUps)
+    followUps: followUps
       .filter((f) => editionMap.has(f.outcome_reports.edition_id))
       .map((f) => ({
         editionId: f.outcome_reports.edition_id,
