@@ -188,3 +188,25 @@ test("writes the row log as CSV and the writes as one SQL transaction", () => {
   assert.ok(sql.includes(`'{"imported_from":"sample.csv","row":4}'::jsonb`));
   assert.equal(opsToSql([{ kind: "update", table: "conferences", id: "x", set: { notes: "it's" } }]).split("\n")[1], "update public.conferences set notes = 'it''s' where id = 'x';");
 });
+
+test("an end date alone sets the year, and contradicts a wrong one", () => {
+  const head = ["Conference", "End Date", "Year"];
+  const ok = planImport([head, ["Expo", "5/5/2026", ""]], seedSnapshot(), { source: "t.csv", newId: counter(), today: TODAY });
+  assert.equal(ok.rows[0].year, 2026);
+  assert.equal(ok.summary.editionsCreated, 1);
+  const bad = planImport([head, ["Expo", "5/5/2026", "2025"]], seedSnapshot(), { source: "t.csv", newId: counter(), today: TODAY });
+  assert.equal(bad.rows[0].outcome, "rejected");
+});
+
+test("a source link added to an existing record counts as a change", () => {
+  const snap = seedSnapshot();
+  snap.conferences.push({
+    id: "conf-1", name: "Analytics Day", acronym: null, organizer: null, official_website: "https://a.example.edu/",
+    official_domain: "a.example.edu", description: null, audience: null, orientation: null, notes: null,
+  });
+  const plan = planImport([["Conference", "Website"], ["Analytics Day", "https://a.example.edu/"]], snap, { source: "t.csv", newId: counter() });
+  assert.equal(plan.ops.length, 1);
+  assert.equal(plan.rows[0].outcome, "updated");
+  assert.deepEqual(plan.rows[0].changes, ["added source link"]);
+  assert.equal(plan.summary.imported, 1);
+});

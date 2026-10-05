@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { runLegacyImport, type LegacyImportState } from "@/lib/actions/legacy-import";
 import { FIELD_LABELS, fieldTarget, type Field } from "@/lib/legacy-import/columns";
 import type { ImportPlan, Outcome, RowResult } from "@/lib/legacy-import/plan";
@@ -46,8 +46,25 @@ function downloadLog(plan: Omit<ImportPlan, "ops">, source: string) {
 export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<string, string> }) {
   const [state, action, pending] = useActionState<LegacyImportState, FormData>(runLegacyImport, undefined);
   const [filter, setFilter] = useState<Filter>("all");
+  // The form clears after each submit, so keep what was previewed for the Import button.
+  const [previewed, setPreviewed] = useState<{ file: File; year: string } | null>(null);
   const plan = state?.plan;
-  const source = state?.payload ? (JSON.parse(state.payload).source as string) : "legacy-list";
+  const source = state?.source ?? "legacy-list";
+
+  function preview(form: FormData) {
+    const file = form.get("file");
+    setPreviewed(file instanceof File && file.size > 0 ? { file, year: String(form.get("default_year") ?? "") } : null);
+    action(form);
+  }
+
+  function runImport() {
+    if (!previewed) return;
+    const form = new FormData();
+    form.set("mode", "import");
+    form.set("file", previewed.file);
+    form.set("default_year", previewed.year);
+    startTransition(() => action(form));
+  }
 
   const rows = (plan?.rows ?? []).filter((r) =>
     filter === "all" ? true : filter === "rejected" ? r.outcome === "rejected" : needsReview(r),
@@ -56,7 +73,7 @@ export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<st
   return (
     <div className="space-y-4">
       <Card title="1. Dry run">
-        <form action={action} className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+        <form action={preview} className="grid gap-4 sm:grid-cols-[2fr_1fr]">
           <input type="hidden" name="mode" value="preview" />
           <FormField label="Legacy spreadsheet" hint="The CAC conference list as .xlsx (first sheet is read) or .csv, up to 900 KB.">
             <Input type="file" name="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
@@ -167,21 +184,19 @@ export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<st
             )}
           </Card>
 
-          {state?.mode === "preview" && state.payload && (
+          {state?.mode === "preview" && previewed && (
             <Card title="2. Import">
               {plan.writes === 0 ? (
                 <Notice>Everything in this file is already in the catalog. There is nothing to import.</Notice>
               ) : (
-                <form action={action} className="flex flex-wrap items-center gap-3">
-                  <input type="hidden" name="mode" value="import" />
-                  <input type="hidden" name="payload" value={state.payload} />
-                  <Button type="submit" variant="gold" disabled={pending}>
+                <div className="flex flex-wrap items-center gap-3">
+                  <Button type="button" variant="gold" disabled={pending} onClick={runImport}>
                     {pending ? "Importing…" : `Import ${plan.summary.imported} rows`}
                   </Button>
                   <span className="text-xs text-muted">
-                    Rejected rows are skipped. Safe to run again: existing records only get their empty fields filled.
+                    Uploads {previewed.file.name} again and re-checks it against the catalog first. Rejected rows are skipped. Safe to run again: existing records only get their empty fields filled.
                   </span>
-                </form>
+                </div>
               )}
             </Card>
           )}

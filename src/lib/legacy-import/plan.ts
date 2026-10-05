@@ -402,7 +402,8 @@ function parseRow(cells: string[], rowNumber: number, columns: ColumnMap, snap: 
     row.edition.start_date ??= d.start;
     row.edition.end_date ??= d.end;
   }
-  const dateYear = row.edition.start_date ? Number(row.edition.start_date.slice(0, 4)) : (d?.year ?? null);
+  const firstDate = row.edition.start_date ?? row.edition.end_date;
+  const dateYear = firstDate ? Number(firstDate.slice(0, 4)) : (d?.year ?? null);
   if (yearCell != null) row.year = yearCell;
   else if (nameYear != null) {
     row.year = nameYear;
@@ -673,6 +674,7 @@ export function planImport(table: Table, snap: Snapshot, opts: PlanOptions): Imp
         },
       });
       summary.sourcesCreated++;
+      changed(row, editionId ? "added edition source link" : "added source link");
     };
     if (want.official_website) addSource(from.official_website, want.official_website, null);
 
