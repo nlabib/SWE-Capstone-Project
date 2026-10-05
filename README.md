@@ -18,7 +18,9 @@ CCSE Conference Intelligence & Planning Platform (capstone). Next.js (App Router
 
 ## Sign-in and roles
 
-Users sign in with email and password (Supabase Auth). There is no self sign-up: create accounts in Supabase under Authentication > Users > Add user.
+Users sign in with email and password (Supabase Auth). There is no self sign-up: admins add people on **Admin > Users** with a temporary password, and everyone can change their own password from the link under their name in the top bar. Adding users needs `SUPABASE_SERVICE_ROLE_KEY` set on the server (Vercel: Project Settings > Environment Variables); without it, add accounts in Supabase under Authentication > Users and set their role on Admin > Users. Never expose that key to the browser.
+
+Admins edit themes, planning statuses and deadline types on **Admin > Lists**. Items are retired rather than deleted, because existing records still refer to them.
 
 Roles come from the SDS (FR-24) and are stored in `public.profiles.role`:
 
@@ -27,8 +29,6 @@ Roles come from the SDS (FR-24) and are stored in `public.profiles.role`:
 - `viewer`: read-only. Also used when a user has no profile row.
 
 If an admin sets `profiles.is_active` to false, that user can still sign in, but `requireUser()` sends them to a "deactivated" notice and the database grants them no data.
-
-To make someone an admin: `update public.profiles set role = 'admin' where email = 'them@kennesaw.edu';`
 
 In code, use `requireUser()`, `requireRole("admin")` or `requirePermission("catalog:edit")` from `src/lib/auth/session.ts` at the top of a page, layout or server action. `can(role, permission)` in `src/lib/auth/roles.ts` is for showing or hiding UI. `<SignOutButton />` lives in `src/components/auth`.
 
