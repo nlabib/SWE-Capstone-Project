@@ -28,6 +28,19 @@ insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000000001', 'first@example.com'),
   ('00000000-0000-0000-0000-000000000002', 'second@example.com');
 SQL
-"${psql_cmd[@]}" -At -c "select email || ' ' || role from public.profiles order by email"
+"${psql_cmd[@]}" <<'SQL'
+do $$
+declare
+  got text;
+begin
+  select string_agg(email || ':' || role, ',' order by email) into got
+  from public.profiles;
+  if got is distinct from 'first@example.com:admin,second@example.com:viewer' then
+    raise exception 'profile trigger check failed: expected first@example.com:admin,second@example.com:viewer, got %', coalesce(got, '(no profiles)');
+  end if;
+end
+$$;
+SQL
+echo "Profile trigger made the first user admin and the second viewer"
 
 echo "All ${#migrations[@]} migrations applied cleanly"
