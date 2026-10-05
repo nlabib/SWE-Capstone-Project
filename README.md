@@ -46,6 +46,15 @@ Row level security enforces the roles above: anon sees nothing; every role reads
 
 A profile row is created automatically when an account is added. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role. Only admins can change a role.
 
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`, with two jobs:
+
+- **Lint, typecheck, test, build**: `npm run lint`, `npm run typecheck` (`next typegen` then `tsc`), `npm test` and `npm run build`. The build uses placeholder Supabase values, so CI needs no secrets.
+- **Database migrations**: applies every file in `supabase/migrations` to an empty Postgres (with small stand-ins for Supabase's `auth` schema and API roles from `scripts/ci/supabase-stubs.sql`), then inserts two users to check the profile trigger. Run it locally against any Postgres with `PGHOST=... PGUSER=... scripts/ci/check-migrations.sh`.
+
+`main` is protected: changes go in through a pull request, and both jobs must pass before merging.
+
 ## Deployment
 
 Pushes to `main` deploy to production on Vercel; other branches get preview deployments. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Vercel project's environment variables. Never commit `.env.local` or the Supabase service role key.
