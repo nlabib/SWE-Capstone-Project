@@ -1,4 +1,11 @@
-import type { InformationStatus, PlanningStatus, VerificationStatus } from "@/lib/domain";
+import {
+  FOLLOW_UP_LABELS,
+  INFORMATION_STATUS_LABELS,
+  VERIFICATION_LABELS,
+  type FollowUpStatus,
+  type InformationStatus,
+  type VerificationStatus,
+} from "@/lib/domain";
 import type { ReactNode } from "react";
 
 type Tone = "gray" | "blue" | "green" | "amber" | "red" | "purple";
@@ -21,37 +28,51 @@ export function Badge({ tone = "gray", children }: { tone?: Tone; children: Reac
 }
 
 const infoTone: Record<InformationStatus, Tone> = {
-  "Not Researched": "gray",
-  "Information Not Yet Published": "purple",
-  "Partial Information Available": "blue",
-  Complete: "green",
-  "Needs Verification": "amber",
+  not_researched: "gray",
+  not_yet_published: "purple",
+  partial: "blue",
+  complete: "green",
+  needs_verification: "amber",
 };
 
 export function InfoStatusBadge({ status }: { status: InformationStatus }) {
-  return <Badge tone={infoTone[status]}>{status}</Badge>;
+  return <Badge tone={infoTone[status]}>{INFORMATION_STATUS_LABELS[status]}</Badge>;
 }
 
-const planningTone: Record<PlanningStatus, Tone> = {
-  Identified: "gray",
-  "Under Evaluation": "blue",
-  Interested: "blue",
-  "Tentatively Planned": "amber",
-  Approved: "green",
-  "Not Attending": "red",
-  Attended: "purple",
+// Planning statuses are a lookup table, so colour by the seeded codes and
+// fall back to gray for any an admin adds later.
+const planningTone: Record<string, Tone> = {
+  identified: "gray",
+  under_evaluation: "blue",
+  interested: "blue",
+  tentatively_planned: "amber",
+  approved: "green",
+  not_attending: "red",
+  attended: "purple",
 };
 
-export function PlanningStatusBadge({ status }: { status: PlanningStatus }) {
-  return <Badge tone={planningTone[status]}>{status}</Badge>;
+export function PlanningStatusBadge({ code, label }: { code: string; label: string }) {
+  return <Badge tone={planningTone[code] ?? "gray"}>{label}</Badge>;
 }
 
 const verificationTone: Record<VerificationStatus, Tone> = {
-  Verified: "green",
-  "Needs Verification": "amber",
-  Internal: "gray",
+  unverified: "amber",
+  verified: "green",
+  rejected: "red",
+  stale: "gray",
 };
 
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
-  return <Badge tone={verificationTone[status]}>{status}</Badge>;
+  return <Badge tone={verificationTone[status]}>{VERIFICATION_LABELS[status]}</Badge>;
+}
+
+const followUpTone: Record<FollowUpStatus, Tone> = {
+  open: "amber",
+  in_progress: "blue",
+  done: "green",
+  cancelled: "gray",
+};
+
+export function FollowUpBadge({ status }: { status: FollowUpStatus }) {
+  return <Badge tone={followUpTone[status]}>{FOLLOW_UP_LABELS[status]}</Badge>;
 }

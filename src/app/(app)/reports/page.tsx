@@ -1,25 +1,24 @@
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
+import { ActionForm } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field, Input, Select } from "@/components/ui/form";
-import { PendingSave } from "@/components/ui/pending-save";
+import { Checkboxes, Field, Input, Select } from "@/components/ui/form";
 import { Table, Td } from "@/components/ui/table";
-import { listReportSubscriptions } from "@/lib/data";
-
-const SECTIONS = [
-  "Newly added conferences",
-  "Under evaluation",
-  "Upcoming deadlines",
-  "Decisions required",
-  "Planned / approved",
-  "Estimated budget",
-  "Recent outcomes",
-  "Follow-up actions",
-];
+import { addReportSubscription, setSubscriptionEnabled } from "@/lib/actions/reports";
+import { can } from "@/lib/auth/roles";
+import { requireUser } from "@/lib/auth/session";
+import { listCenters, listReportSubscriptions } from "@/lib/data";
+import { FREQUENCY_LABELS, options, REPORT_SECTIONS } from "@/lib/domain";
 
 export default async function ReportsPage() {
-  const subscriptions = await listReportSubscriptions();
+  const user = await requireUser();
+  const canConfigure = can(user.role, "reports:configure");
+  const [subscriptions, centers] = await Promise.all([
+    canConfigure ? listReportSubscriptions() : Promise.resolve([]),
+    listCenters(),
+  ]);
+  const sectionOptions = options(REPORT_SECTIONS);
 
   return (
     <>
@@ -29,65 +28,83 @@ export default async function ReportsPage() {
       />
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Card title="Report Subscriptions" className="xl:col-span-2">
-          <Table head={["Recipient", "Center", "Frequency", "Period", "State"]}>
-            {subscriptions.map((s) => (
-              <tr key={s.id}>
-                <Td>{s.recipient}</Td>
-                <Td>{s.center}</Td>
-                <Td>{s.frequency}</Td>
-                <Td>{s.period}</Td>
-                <Td>{s.enabled ? <Badge tone="green">Enabled</Badge> : <Badge>Paused</Badge>}</Td>
-              </tr>
-            ))}
-          </Table>
-          <p className="mt-3 text-xs text-muted">
-            Scheduled sending and email delivery aren&apos;t set up yet. Recipients and cadence are confirmed with the
-            sponsor.
-          </p>
-        </Card>
-
-        <Card title="Recurring Director Email" aside={<span className="text-xs text-muted">CSV attached</span>}>
-          <form className="space-y-3">
-            <Field label="Recipient email">
-              <Input name="recipient" type="email" />
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Center">
-                <Select name="center" options={["CAC", "CDSA"]} />
-              </Field>
-              <Field label="Frequency">
-                <Select name="frequency" options={["Weekly", "Monthly"]} />
-              </Field>
-              <Field label="Reporting period">
-                <Select name="period" options={["Next 30 days", "Next 90 days", "Current planning cycle"]} />
-              </Field>
-            </div>
-            <fieldset>
-              <legend className="text-sm font-medium">Sections</legend>
-              <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                {SECTIONS.map((s) => (
-                  <label key={s} className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" name="sections" value={s} defaultChecked />
-                    {s}
-                  </label>
+        {canConfigure && (
+          <Card title="Report Subscriptions" className="xl:col-span-2">
+            {subscriptions.length === 0 ? (
+              <p className="text-sm text-muted">No subscriptions yet.</p>
+            ) : (
+              <Table head={["Recipient", "Center", "Frequency", "Period", "State", ""]}>
+                {subscriptions.map((s) => (
+                  <tr key={s.id}>
+                    <Td>
+                      {s.recipient_name && <span className="block font-medium">{s.recipient_name}</span>}
+                      <span className="text-muted">{s.recipient_email}</span>
+                    </Td>
+                    <Td>{s.centers?.code ?? "All"}</Td>
+                    <Td>{FREQUENCY_LABELS[s.frequency]}</Td>
+                    <Td>Next {s.reporting_period_days} days</Td>
+                    <Td>{s.is_enabled ? <Badge tone="green">Enabled</Badge> : <Badge>Paused</Badge>}</Td>
+                    <Td>
+                      <form action={setSubscriptionEnabled.bind(null, s.id, !s.is_enabled)}>
+                        <button type="submit" className="text-sm text-blue-700 hover:underline">
+                          {s.is_enabled ? "Pause" : "Resume"}
+                        </button>
+                      </form>
+                    </Td>
+                  </tr>
                 ))}
+              </Table>
+            )}
+            <p className="mt-3 text-xs text-muted">
+              Scheduled sending isn&apos;t set up yet. Recipients and cadence get confirmed with the sponsor.
+            </p>
+          </Card>
+        )}
+
+        {canConfigure && (
+          <Card title="Recurring Director Email" aside={<span className="text-xs text-muted">CSV attached</span>}>
+            <ActionForm action={addReportSubscription} submitLabel="Save Schedule">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Recipient email *">
+                  <Input name="recipient_email" type="email" required />
+                </Field>
+                <Field label="Recipient name">
+                  <Input name="recipient_name" />
+                </Field>
               </div>
-            </fieldset>
-            <PendingSave label="Save Schedule" />
-          </form>
-        </Card>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="Center">
+                  <Select name="center_id" placeholder="All centers" options={centers.map((c) => ({ value: c.id, label: c.code }))} />
+                </Field>
+                <Field label="Frequency">
+                  <Select name="frequency" defaultValue="monthly" options={options(FREQUENCY_LABELS)} />
+                </Field>
+                <Field label="Reporting period">
+                  <Select
+                    name="period_days"
+                    defaultValue="90"
+                    options={[
+                      { value: "30", label: "Next 30 days" },
+                      { value: "90", label: "Next 90 days" },
+                      { value: "180", label: "Next 180 days" },
+                    ]}
+                  />
+                </Field>
+              </div>
+              <fieldset>
+                <legend className="text-sm font-medium">Sections</legend>
+                <Checkboxes name="sections" options={sectionOptions} defaultValues={sectionOptions.map((o) => o.value)} />
+              </fieldset>
+            </ActionForm>
+          </Card>
+        )}
 
         <Card title="Manual CSV Export">
           <p className="mb-4 text-sm text-muted">Export filtered conference information without a report builder.</p>
           <form action="/reports/export" method="get" className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Center">
-                <select name="center" className="mt-1 block w-full rounded-lg border border-line bg-white px-3 py-2 text-sm">
-                  <option value="all">All centers</option>
-                  <option value="CAC">CAC</option>
-                  <option value="CDSA">CDSA</option>
-                </select>
+                <Select name="center" defaultValue="all" options={[{ value: "all", label: "All centers" }, ...centers.map((c) => ({ value: c.code, label: c.code }))]} />
               </Field>
               <Field label="Year">
                 <Input name="year" type="number" placeholder="Any" />

@@ -2,34 +2,30 @@ import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { ROLE_LABELS, ROLES } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
-import { USING_DEMO_DATA } from "@/lib/data";
-import { ALERT_WINDOWS_DAYS, DEADLINE_TYPES, INFORMATION_STATUSES, PLANNING_STATUSES, THEMES } from "@/lib/domain";
+import { listAlertConfigurations, listCenters, listDeadlineTypes, listEvaluationCriteria, listPlanningStatuses, listThemes } from "@/lib/data";
+import { INFORMATION_STATUS_LABELS } from "@/lib/domain";
 import { checkSupabase } from "@/lib/supabase/health";
 
-const ROLES = [
-  {
-    name: "Program Coordinator / Administrator",
-    detail: "Create and edit records, approve extracted information, maintain criteria, statuses and deadlines, configure reports, record outcomes, manage users.",
-  },
-  {
-    name: "Faculty / Conference Contributor",
-    detail: "Recommend conferences, submit URLs and known information, submit outcomes and follow-ups.",
-  },
-  {
-    name: "Center Director",
-    detail: "Reads recurring email reports; optional read-only access.",
-  },
-];
+const ROLE_DETAILS: Record<(typeof ROLES)[number], string> = {
+  admin: "Create and edit records, approve submissions, maintain criteria, statuses and deadlines, configure reports, manage users.",
+  contributor: "Recommend conferences, submit URLs, submit outcome reports and follow-ups.",
+  viewer: "Read-only, for example center directors.",
+};
 
-function Vocabulary({ title, items }: { title: string; items: readonly (string | number)[] }) {
+function Vocabulary({ title, items }: { title: string; items: readonly string[] }) {
   return (
-    <Card title={title} aside={<span className="text-xs text-muted">Configurable</span>}>
-      <div className="flex flex-wrap gap-1.5">
-        {items.map((i) => (
-          <Badge key={i}>{i}</Badge>
-        ))}
-      </div>
+    <Card title={title}>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted">None configured.</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {items.map((i) => (
+            <Badge key={i}>{i}</Badge>
+          ))}
+        </div>
+      )}
     </Card>
   );
 }
@@ -37,13 +33,21 @@ function Vocabulary({ title, items }: { title: string; items: readonly (string |
 export default async function AdminPage() {
   await requireRole("admin");
   await connection(); // live Supabase check on every request
-  const supabase = await checkSupabase();
+  const [supabase, themes, centers, planning, deadlineTypes, criteria, alerts] = await Promise.all([
+    checkSupabase(),
+    listThemes(),
+    listCenters(),
+    listPlanningStatuses(),
+    listDeadlineTypes(),
+    listEvaluationCriteria(),
+    listAlertConfigurations(),
+  ]);
 
   return (
     <>
       <PageHeader
         title="Admin"
-        description="Roles, vocabularies and thresholds. Editing these turns on once the configuration tables exist."
+        description="Roles, vocabularies and thresholds. These come from the database; editing them here is coming in a later sprint."
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -57,19 +61,17 @@ export default async function AdminPage() {
               </span>
             </li>
             <li className="flex items-start gap-3">
-              <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${USING_DEMO_DATA ? "bg-amber-500" : "bg-emerald-500"}`} />
+              <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
               <span>
-                <span className="font-medium">{USING_DEMO_DATA ? "Pages use demo data" : "Pages use the database"}</span>
-                <span className="block text-muted">
-                  {USING_DEMO_DATA ? "Switches over when the schema migrations land." : "Catalog data comes from Supabase."}
-                </span>
+                <span className="font-medium">AI-assisted extraction off</span>
+                <span className="block text-muted">Needs an AI provider API key.</span>
               </span>
             </li>
             <li className="flex items-start gap-3">
               <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
               <span>
-                <span className="font-medium">AI-assisted extraction off</span>
-                <span className="block text-muted">Needs an AI provider API key.</span>
+                <span className="font-medium">Scheduled director emails off</span>
+                <span className="block text-muted">Subscriptions are saved; sending isn&apos;t set up yet.</span>
               </span>
             </li>
           </ul>
@@ -78,19 +80,37 @@ export default async function AdminPage() {
         <Card title="User Roles">
           <ul className="space-y-3 text-sm">
             {ROLES.map((r) => (
-              <li key={r.name}>
-                <span className="font-medium">{r.name}</span>
-                <span className="block text-muted">{r.detail}</span>
+              <li key={r}>
+                <span className="font-medium">{ROLE_LABELS[r]}</span>
+                <span className="block text-muted">{ROLE_DETAILS[r]}</span>
               </li>
             ))}
           </ul>
+          <p className="mt-3 text-xs text-muted">
+            Add users in Supabase under Authentication. New accounts start as read-only.
+          </p>
         </Card>
 
-        <Vocabulary title="Themes" items={THEMES} />
-        <Vocabulary title="Information Status" items={INFORMATION_STATUSES} />
-        <Vocabulary title="Planning Status" items={PLANNING_STATUSES} />
-        <Vocabulary title="Deadline Types" items={DEADLINE_TYPES} />
-        <Vocabulary title="Alert Windows (days)" items={ALERT_WINDOWS_DAYS} />
+        <Vocabulary title="Centers" items={centers.map((c) => `${c.code}: ${c.name}`)} />
+        <Vocabulary title="Themes" items={themes.map((t) => t.name)} />
+        <Vocabulary title="Information Status" items={Object.values(INFORMATION_STATUS_LABELS)} />
+        <Vocabulary title="Planning Status" items={planning.map((p) => p.label)} />
+        <Vocabulary title="Deadline Types" items={deadlineTypes.map((d) => d.label)} />
+        <Vocabulary
+          title="Alert Windows"
+          items={alerts.map((a) => `${a.name}: ${[...a.reminder_days].sort((x, y) => y - x).join("/")} days`)}
+        />
+        <Card title="Selection Criteria" className="lg:col-span-2">
+          <ul className="grid gap-1 text-sm sm:grid-cols-2">
+            {criteria.map((c) => (
+              <li key={c.id} className="flex justify-between gap-2 border-b border-line py-1">
+                <span>{c.name}</span>
+                <span className="text-muted">{c.weight == null ? "Weight not set" : `Weight ${c.weight}`}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 text-xs text-muted">Weights stay empty until the sponsor approves them.</p>
+        </Card>
       </div>
     </>
   );
