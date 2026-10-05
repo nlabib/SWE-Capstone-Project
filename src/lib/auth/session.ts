@@ -10,7 +10,7 @@ export type CurrentUser = {
   fullName: string | null;
   role: Role;
   // False when an admin has deactivated the account. The database then
-  // grants no access (public.current_user_role() returns null), so the app
+  // grants no access (private.current_app_role() returns null), so the app
   // treats the user the same way.
   isActive: boolean;
 };
