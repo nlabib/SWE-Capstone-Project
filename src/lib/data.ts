@@ -345,6 +345,17 @@ export async function listPendingSubmissions() {
   );
 }
 
+/** Pending intake submissions this user can see, for the sidebar badge. */
+export async function countPendingSubmissions() {
+  const supabase = await db();
+  const { count, error } = await supabase
+    .from("intake_submissions")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "pending");
+  if (error) throw new Error(error.message);
+  return count ?? 0;
+}
+
 export async function getSubmission(id: string) {
   return query((s) =>
     s

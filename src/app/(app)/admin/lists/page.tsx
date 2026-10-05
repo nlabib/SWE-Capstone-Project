@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/shell/page-header";
 import { ActionForm } from "@/components/ui/action-form";
-import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Field, Input } from "@/components/ui/form";
+import { Checkbox, Field, Input } from "@/components/ui/form";
 import { addListItem, updateListItem } from "@/lib/actions/admin";
 import { LOOKUP_LISTS, type LookupListName } from "@/lib/admin/lists";
 import { listAllDeadlineTypes, listAllPlanningStatuses, listAllThemes } from "@/lib/admin/queries";
 import { requireRole } from "@/lib/auth/session";
 
-export const metadata: Metadata = { title: "Lists · CCSE CIPP" };
+export const metadata: Metadata = { title: "Lists" };
 
 type Item = { key: string; label: string; description?: string | null; sort_order: number; is_active: boolean };
 
@@ -33,10 +32,9 @@ function ListEditor({ list, items, withDescription = false }: { list: LookupList
               <Field label="Order">
                 <Input name="sort_order" type="number" min={0} step={1} defaultValue={item.sort_order} />
               </Field>
-              <label className="flex items-center gap-2 pb-2 text-sm font-medium">
-                <input type="checkbox" name="is_active" defaultChecked={item.is_active} />
-                In use
-              </label>
+              <div className="pb-2.5">
+                <Checkbox name="is_active" defaultChecked={item.is_active} label="In use" />
+              </div>
               {withDescription && (
                 <div className="sm:col-span-full">
                   <Field label="Description">
@@ -48,8 +46,8 @@ function ListEditor({ list, items, withDescription = false }: { list: LookupList
           </li>
         ))}
       </ul>
-      <div className="mt-4 border-t border-line pt-4">
-        <ActionForm action={addListItem} submitLabel="Add" className="grid items-end gap-3 sm:grid-cols-[1fr_6rem]">
+      <div className="mt-4 rounded-lg border border-dashed border-zinc-300 bg-zinc-50/60 p-4">
+        <ActionForm action={addListItem} submitLabel="Add item" className="grid items-end gap-3 sm:grid-cols-[1fr_6rem]">
           <input type="hidden" name="list" value={list} />
           <Field label="New item">
             <Input name="label" required />
@@ -83,7 +81,7 @@ export default async function ListsPage() {
       <PageHeader
         title="Lists"
         description="Edit the choices people pick from. Untick “In use” to retire an item: records that already use it keep it, but it stops being offered."
-        actions={<ButtonLink href="/admin">Back to Admin</ButtonLink>}
+        breadcrumbs={[{ label: "Admin", href: "/admin" }]}
       />
       <div className="grid gap-4 xl:grid-cols-3">
         <ListEditor

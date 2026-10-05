@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EditionForm } from "@/components/catalog/edition-form";
 import { PageHeader } from "@/components/shell/page-header";
@@ -16,22 +15,16 @@ export default async function EditEditionPage({ params }: PageProps<"/catalog/[c
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-sm text-muted">
-        <Link href="/catalog" className="hover:underline">
-          Conference Catalog
-        </Link>{" "}
-        /{" "}
-        <Link href={`/catalog/${conferenceId}`} className="hover:underline">
-          {edition.conferences?.acronym ?? edition.conferences?.name}
-        </Link>{" "}
-        / {edition.year}
-      </nav>
       <PageHeader
         title={`Edit ${name}`}
+        breadcrumbs={[
+          { label: "Catalog", href: "/catalog" },
+          { label: edition.conferences?.acronym ?? edition.conferences?.name ?? "Conference", href: `/catalog/${conferenceId}` },
+        ]}
         description="Changes apply to this edition only. Other years keep their own dates, costs and outcomes."
       />
-      <Card>
-        <EditionForm action={updateEdition.bind(null, conferenceId, editionId)} submitLabel="Save Edition" defaults={edition} />
+      <Card className="max-w-4xl">
+        <EditionForm action={updateEdition.bind(null, conferenceId, editionId)} submitLabel="Save edition" defaults={edition} cancelHref={`/catalog/${conferenceId}`} />
       </Card>
     </>
   );

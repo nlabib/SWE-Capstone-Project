@@ -4,6 +4,7 @@
 :root {
   --background: #f5f6f8;
   --foreground: #1f2937;
+  color-scheme: light;
 }
 
 @theme inline {
@@ -13,7 +14,7 @@
   --color-gold: #f5c242;
   --color-gold-dark: #e0ad28;
   --color-line: #e5e7eb;
-  --color-muted: #667085;
+  --color-muted: #5f6b7d;
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -21,4 +22,15 @@
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-gold) 45%, transparent);
+}
+
+/* Smooth jumps to in-page anchors such as #review, unless reduced motion is set. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }

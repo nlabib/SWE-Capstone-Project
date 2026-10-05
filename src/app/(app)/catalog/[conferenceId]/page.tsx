@@ -1,11 +1,12 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { EditionForm } from "@/components/catalog/edition-form";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge, FollowUpBadge, InfoStatusBadge, PlanningStatusBadge, VerificationBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, Notice } from "@/components/ui/card";
+import { Card, CardLink, EmptyState, Notice } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
+import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
 import { createEdition } from "@/lib/actions/catalog";
 import { can } from "@/lib/auth/roles";
@@ -25,8 +26,10 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
 function ExternalLink({ href }: { href: string | null }) {
   if (!href) return null;
   return (
-    <a href={href} className="text-blue-700 hover:underline" rel="noreferrer" target="_blank">
-      {href}
+    <a href={href} className="inline-flex max-w-full items-center gap-1 break-all text-blue-700 hover:underline" rel="noreferrer" target="_blank">
+      {href.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+      <Icon name="external" className="h-3.5 w-3.5" />
+      <span className="sr-only">(opens in a new tab)</span>
     </a>
   );
 }
@@ -42,21 +45,28 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-sm text-muted">
-        <Link href="/catalog" className="hover:underline">
-          Conference Catalog
-        </Link>{" "}
-        / {c.acronym ?? c.name}
-      </nav>
       <PageHeader
         title={c.name}
-        description="Decision-support view: identity, yearly editions, sources and prior outcomes."
+        breadcrumbs={[{ label: "Catalog", href: "/catalog" }]}
+        description={
+          <span className="flex flex-wrap items-center gap-2">
+            {c.acronym && <span className="font-medium text-ink">{c.acronym}</span>}
+            {c.organizer && <span>by {c.organizer}</span>}
+            {!c.is_active && <Badge>Inactive</Badge>}
+          </span>
+        }
         actions={
           <>
-            <ButtonLink href="/plan">Evaluate &amp; Plan</ButtonLink>
+            {can(user.role, "planning:edit") && (
+              <ButtonLink href="/plan">
+                <Icon name="plan" />
+                Evaluate &amp; plan
+              </ButtonLink>
+            )}
             {canEdit && (
               <ButtonLink href={`/catalog/${c.id}/edit`} variant="primary">
-                Edit conference
+                <Icon name="edit" />
+                Edit profile
               </ButtonLink>
             )}
           </>
@@ -64,7 +74,7 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
       />
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
-        <Card title="Conference Profile" aside={!c.is_active && <Badge>Inactive</Badge>}>
+        <Card title="Profile">
           <dl className="grid gap-4 sm:grid-cols-2">
             <Detail label="Acronym" value={c.acronym} />
             <Detail label="Organizer" value={c.organizer} />
@@ -103,21 +113,35 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           {c.notes && <p className="mt-2 text-sm text-muted">Notes: {c.notes}</p>}
         </Card>
 
-        <Card title="Yearly Editions" aside={<span className="text-xs text-muted">Prior years are never overwritten</span>}>
+        <Card
+          title="Yearly editions"
+          description="Each year is kept separately, so prior years are never overwritten."
+          aside={
+            canEdit && (
+              <a href="#add-edition" className="inline-flex items-center gap-1 text-sm font-medium text-blue-700 hover:underline">
+                <Icon name="plus" className="h-3.5 w-3.5" />
+                Add edition
+              </a>
+            )
+          }
+        >
           {editions.length === 0 ? (
-            <p className="text-sm text-muted">No editions recorded yet.</p>
+            <EmptyState icon="calendar" title="No editions yet">
+              {canEdit ? "Add this year's edition below with its dates and location." : "No yearly editions have been recorded."}
+            </EmptyState>
           ) : (
             <ul className="space-y-3">
               {editions.map((e) => (
-                <li key={e.id} className="rounded-lg border border-line p-4">
+                <li key={e.id} className="rounded-lg border border-line p-4 transition-colors hover:border-zinc-300">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-semibold">{e.edition_label ?? `${e.year} Edition`}</h3>
                     <span className="flex items-center gap-3">
                       <InfoStatusBadge status={e.information_status} />
                       {canEdit && (
-                        <Link href={`/catalog/${c.id}/editions/${e.id}`} className="text-sm text-blue-700 hover:underline">
+                        <ButtonLink href={`/catalog/${c.id}/editions/${e.id}`} size="sm">
+                          <Icon name="edit" className="h-3.5 w-3.5" />
                           Edit
-                        </Link>
+                        </ButtonLink>
                       )}
                     </span>
                   </div>
@@ -152,27 +176,32 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
         </Card>
 
         {canEdit && (
-          <Card title="Add an Edition" className="xl:col-span-2">
+          <Disclosure
+            id="add-edition"
+            title="Add an edition"
+            description="Record a new year of this conference."
+            defaultOpen={editions.length === 0}
+            className="xl:col-span-2"
+          >
             <div className="mb-4">
               <Notice>
-                Each year gets its own edition. Leave unknown fields blank and set the Information Status, rather than
-                guessing values.
+                Leave anything you don&apos;t know blank and set the information status, rather than guessing values.
               </Notice>
             </div>
-            <EditionForm action={createEdition.bind(null, c.id)} submitLabel="Add Edition" />
-          </Card>
+            <EditionForm action={createEdition.bind(null, c.id)} submitLabel="Add edition" />
+          </Disclosure>
         )}
 
-        <Card title="Deadlines" aside={<Link href="/deadlines" className="text-sm text-blue-700 hover:underline">All deadlines</Link>}>
+        <Card title="Deadlines" aside={<CardLink href="/deadlines">{canEdit ? "Add or view all" : "All deadlines"}</CardLink>}>
           {deadlines.length === 0 ? (
-            <p className="text-sm text-muted">No deadlines recorded.</p>
+            <EmptyState icon="clock" title="No deadlines recorded" compact />
           ) : (
-            <Table head={["Edition", "Type", "Date", "Center", "Verification"]}>
+            <Table head={["Edition", "Type", "Date", "Center", "Verification"]} minWidth={600}>
               {deadlines.map((d) => (
                 <tr key={d.id}>
                   <Td>{yearOf.get(d.edition_id)}</Td>
                   <Td>{d.deadline_types?.label}</Td>
-                  <Td>{formatDate(d.due_date)}</Td>
+                  <Td className="whitespace-nowrap">{formatDate(d.due_date)}</Td>
                   <Td>{d.centers?.code ?? "All"}</Td>
                   <Td>
                     <VerificationBadge status={d.verification_status} />
@@ -183,9 +212,9 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           )}
         </Card>
 
-        <Card title="Planning & Prior Outcomes">
+        <Card title="Planning & past outcomes" aside={<CardLink href="/plan">Planning</CardLink>}>
           {planning.length === 0 ? (
-            <p className="text-sm text-muted">No planning records yet.</p>
+            <EmptyState icon="plan" title="No planning records yet" compact />
           ) : (
             <Table head={["Edition", "Center", "Status", "Estimated total"]}>
               {planning.map((p) => (
