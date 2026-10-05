@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ROLE_LABELS, ROLES } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
@@ -48,6 +49,7 @@ export default async function AdminPage() {
       <PageHeader
         title="Admin"
         description="Roles, vocabularies and thresholds. These come from the database; editing them here is coming in a later sprint."
+        actions={<ButtonLink href="/admin/import">Import legacy list</ButtonLink>}
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
