@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +8,8 @@ import { ROLE_LABELS, ROLES } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { listAlertConfigurations, listCenters, listDeadlineTypes, listEvaluationCriteria, listPlanningStatuses, listThemes } from "@/lib/data";
 import { INFORMATION_STATUS_LABELS } from "@/lib/domain";
+import { DEFAULT_FROM } from "@/lib/email/sender";
+import { jobSettings } from "@/lib/jobs/run";
 import { checkSupabase } from "@/lib/supabase/health";
 import { countPendingUsers } from "@/lib/admin/queries";
 
@@ -15,6 +18,18 @@ const ROLE_DETAILS: Record<(typeof ROLES)[number], string> = {
   contributor: "Recommend conferences, submit URLs, submit outcome reports and follow-ups.",
   viewer: "Read-only, for example center directors.",
 };
+
+function StatusItem({ ok, title, detail }: { ok: boolean; title: string; detail: string }) {
+  return (
+    <li className="flex items-start gap-3">
+      <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${ok ? "bg-emerald-500" : "bg-amber-500"}`} />
+      <span>
+        <span className="font-medium">{title}</span>
+        <span className="block text-muted">{detail}</span>
+      </span>
+    </li>
+  );
+}
 
 function Vocabulary({ title, items, editHref }: { title: string; items: readonly string[]; editHref?: string }) {
   return (
@@ -45,6 +60,7 @@ export default async function AdminPage() {
     listAlertConfigurations(),
     countPendingUsers(),
   ]);
+  const jobs = jobSettings();
 
   return (
     <>
@@ -57,6 +73,7 @@ export default async function AdminPage() {
               {pendingUsers > 0 ? `Manage users (${pendingUsers} waiting)` : "Manage users"}
             </ButtonLink>
             <ButtonLink href="/admin/lists">Edit lists</ButtonLink>
+            <ButtonLink href="/admin/import">Import legacy list</ButtonLink>
           </>
         }
       />
@@ -78,14 +95,28 @@ export default async function AdminPage() {
                 <span className="block text-muted">Needs an AI provider API key.</span>
               </span>
             </li>
-            <li className="flex items-start gap-3">
-              <span aria-hidden className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-amber-500" />
-              <span>
-                <span className="font-medium">Scheduled director emails off</span>
-                <span className="block text-muted">Subscriptions are saved; sending isn&apos;t set up yet.</span>
-              </span>
-            </li>
+            <StatusItem
+              ok={jobs.email}
+              title={jobs.email ? "Email sending on (Resend)" : "Email sending off: needs API key"}
+              detail={
+                jobs.email
+                  ? `From ${jobs.emailFrom ?? DEFAULT_FROM}.`
+                  : "Add RESEND_API_KEY in Vercel. Alerts still show in the app; emails are skipped until then."
+              }
+            />
+            <StatusItem
+              ok={jobs.cronSecret && jobs.serviceKey}
+              title={jobs.cronSecret && jobs.serviceKey ? "Scheduled jobs ready" : "Scheduled jobs not set up"}
+              detail={
+                jobs.cronSecret && jobs.serviceKey
+                  ? "Deadline alerts and director reports run daily."
+                  : `Needs ${[!jobs.cronSecret && "CRON_SECRET", !jobs.serviceKey && "SUPABASE_SERVICE_ROLE_KEY"].filter(Boolean).join(" and ")} in Vercel.`
+              }
+            />
           </ul>
+          <Link href="/admin/notifications" className="mt-3 inline-block text-sm text-blue-700 hover:underline">
+            Alerts and report emails: preview, run now, history
+          </Link>
         </Card>
 
         <Card title="User Roles">
@@ -109,7 +140,11 @@ export default async function AdminPage() {
         <Vocabulary title="Deadline Types" items={deadlineTypes.map((d) => d.label)} editHref="/admin/lists#deadline_types" />
         <Vocabulary
           title="Alert Windows"
-          items={alerts.map((a) => `${a.name}: ${[...a.reminder_days].sort((x, y) => y - x).join("/")} days`)}
+          items={alerts.map((a) =>
+            a.kind === "deadline"
+              ? `${a.name}: ${[...a.reminder_days].sort((x, y) => y - x).join("/")} days`
+              : `${a.name}: on add${a.is_enabled ? "" : " (off)"}`,
+          )}
         />
         <Card title="Selection Criteria" className="lg:col-span-2">
           <ul className="grid gap-1 text-sm sm:grid-cols-2">

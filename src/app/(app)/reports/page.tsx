@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
@@ -5,11 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Checkboxes, Field, Input, Select } from "@/components/ui/form";
 import { Table, Td } from "@/components/ui/table";
-import { addReportSubscription, setSubscriptionEnabled } from "@/lib/actions/reports";
+import { addReportSubscription, setSubscriptionEnabled, setSubscriptionFrequency } from "@/lib/actions/reports";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import { listCenters, listReportSubscriptions } from "@/lib/data";
-import { FREQUENCY_LABELS, options, REPORT_SECTIONS } from "@/lib/domain";
+import { FREQUENCY_LABELS, formatDate, options, REPORT_SECTIONS } from "@/lib/domain";
+import { jobSettings } from "@/lib/jobs/run";
 
 export default async function ReportsPage() {
   const user = await requireUser();
@@ -19,6 +21,7 @@ export default async function ReportsPage() {
     listCenters(),
   ]);
   const sectionOptions = options(REPORT_SECTIONS);
+  const emailReady = jobSettings().email;
 
   return (
     <>
@@ -33,7 +36,7 @@ export default async function ReportsPage() {
             {subscriptions.length === 0 ? (
               <p className="text-sm text-muted">No subscriptions yet.</p>
             ) : (
-              <Table head={["Recipient", "Center", "Frequency", "Period", "State", ""]}>
+              <Table head={["Recipient", "Center", "Frequency", "Period", "Last / next send", "State", ""]}>
                 {subscriptions.map((s) => (
                   <tr key={s.id}>
                     <Td>
@@ -41,8 +44,32 @@ export default async function ReportsPage() {
                       <span className="text-muted">{s.recipient_email}</span>
                     </Td>
                     <Td>{s.centers?.code ?? "All"}</Td>
-                    <Td>{FREQUENCY_LABELS[s.frequency]}</Td>
+                    <Td>
+                      <form action={setSubscriptionFrequency.bind(null, s.id)} className="flex items-center gap-2">
+                        <select
+                          name="frequency"
+                          defaultValue={s.frequency}
+                          aria-label={`Frequency for ${s.recipient_email}`}
+                          className="rounded-md border border-line bg-white px-2 py-1 text-sm"
+                        >
+                          {options(FREQUENCY_LABELS).map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="submit" className="text-sm text-blue-700 hover:underline">
+                          Save
+                        </button>
+                      </form>
+                    </Td>
                     <Td>Next {s.reporting_period_days} days</Td>
+                    <Td>
+                      <span className="block">{s.last_sent_at ? formatDate(s.last_sent_at) : "Not sent yet"}</span>
+                      <span className="text-muted">
+                        {s.is_enabled ? `Next ${s.next_send_at ? formatDate(s.next_send_at) : "daily run"}` : "Paused"}
+                      </span>
+                    </Td>
                     <Td>{s.is_enabled ? <Badge tone="green">Enabled</Badge> : <Badge>Paused</Badge>}</Td>
                     <Td>
                       <form action={setSubscriptionEnabled.bind(null, s.id, !s.is_enabled)}>
@@ -56,7 +83,12 @@ export default async function ReportsPage() {
               </Table>
             )}
             <p className="mt-3 text-xs text-muted">
-              Scheduled sending isn&apos;t set up yet. Recipients and cadence get confirmed with the sponsor.
+              Reports go out from a daily job when they&apos;re due.{" "}
+              {emailReady ? "" : "Email needs an API key, so sending is skipped for now. "}
+              <Link href="/admin/notifications" className="text-blue-700 hover:underline">
+                Preview or send now
+              </Link>
+              . Cadence is still to be confirmed with the sponsor; weekly is the default.
             </p>
           </Card>
         )}
@@ -77,7 +109,7 @@ export default async function ReportsPage() {
                   <Select name="center_id" placeholder="All centers" options={centers.map((c) => ({ value: c.id, label: c.code }))} />
                 </Field>
                 <Field label="Frequency">
-                  <Select name="frequency" defaultValue="monthly" options={options(FREQUENCY_LABELS)} />
+                  <Select name="frequency" defaultValue="weekly" options={options(FREQUENCY_LABELS)} />
                 </Field>
                 <Field label="Reporting period">
                   <Select

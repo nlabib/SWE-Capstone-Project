@@ -2,9 +2,11 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
 
-// Service-role Supabase client for the few things the anon key can't do,
-// such as creating auth users. It bypasses row level security, so only use
-// it on the server, after checking the caller is an admin.
+// Service-role Supabase client for the few things the anon key can't do:
+// creating auth users and the scheduled jobs. It bypasses row level
+// security, so only use it on the server, after checking the caller is an
+// admin or holds CRON_SECRET, never with user input that picks which rows
+// to touch.
 
 export function hasServiceRoleKey(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
@@ -16,6 +18,6 @@ export function createAdminClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient<Database>(url, key, {
-    auth: { autoRefreshToken: false, persistSession: false },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
 }
