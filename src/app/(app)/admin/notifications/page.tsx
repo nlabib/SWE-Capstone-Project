@@ -1,9 +1,10 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { ActionForm } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
-import { Card, Notice } from "@/components/ui/card";
+import { Card, EmptyState, Notice } from "@/components/ui/card";
 import { Table, Td } from "@/components/ui/table";
 import { runJobNow, sendReportNow } from "@/lib/actions/jobs";
 import { requireRole } from "@/lib/auth/session";
@@ -14,6 +15,8 @@ import { buildReport, listSubscriptionsForJob, loadReportData } from "@/lib/jobs
 import { JOB_LABELS, jobSettings, type JobName } from "@/lib/jobs/run";
 import { isDue } from "@/lib/jobs/schedule";
 import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Alerts & report emails" };
 
 const SCHEDULES: Record<JobName, string> = {
   deadline_alerts: "Daily, 12:00 UTC",
@@ -61,7 +64,8 @@ export default async function NotificationsPage() {
   return (
     <>
       <PageHeader
-        title="Alerts & Report Emails"
+        title="Alerts & report emails"
+        breadcrumbs={[{ label: "Admin", href: "/admin" }]}
         description="Preview what the daily jobs would raise and send, run them now, and see what went out."
       />
 
@@ -79,14 +83,14 @@ export default async function NotificationsPage() {
           </Notice>
         )}
 
-        <Card title="Scheduled Jobs">
+        <Card title="Scheduled jobs">
           <ul className="divide-y divide-line">
             {(Object.keys(JOB_LABELS) as JobName[]).map((job) => {
               const run = lastRun(job);
               return (
                 <li key={job} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="text-sm">
-                    <p className="font-medium">{JOB_LABELS[job]}</p>
+                    <p className="font-medium text-ink">{JOB_LABELS[job]}</p>
                     <p className="text-muted">{SCHEDULES[job]}</p>
                     <p className="mt-1 text-muted">
                       {run ? (
@@ -100,7 +104,7 @@ export default async function NotificationsPage() {
                       )}
                     </p>
                   </div>
-                  <ActionForm action={runJobNow.bind(null, job)} submitLabel="Run now" variant="secondary" className="flex flex-col items-end gap-2 text-right">
+                  <ActionForm action={runJobNow.bind(null, job)} submitLabel="Run now" variant="secondary" className="flex justify-end">
                     {null}
                   </ActionForm>
                 </li>
@@ -110,13 +114,13 @@ export default async function NotificationsPage() {
         </Card>
 
         <Card
-          title="Preview: Alerts the Next Run Would Raise"
-          aside={<span className="text-xs text-muted">{alerts.length} new · {alertEmails.length} emails</span>}
+          title="Preview: alerts the next run would raise"
+          aside={<Badge>{alerts.length} new · {alertEmails.length} emails</Badge>}
         >
           {alerts.length === 0 ? (
-            <p className="text-sm text-muted">
-              Nothing new. Deadlines alert once per reminder window; new conferences once each.
-            </p>
+            <EmptyState icon="checkCircle" title="Nothing new to alert" compact>
+              Deadlines alert once per reminder window; new conferences once each.
+            </EmptyState>
           ) : (
             <Table head={["Alert", "Details", "Rule", "Email to"]}>
               {alerts.map((a) => (
@@ -138,18 +142,22 @@ export default async function NotificationsPage() {
           )}
         </Card>
 
-        <Card title="Preview: Director Reports" aside={<span className="text-xs text-muted">{reports.filter((r) => r.due).length} due now</span>}>
+        <Card title="Preview: director reports" aside={<Badge tone={reports.some((r) => r.due) ? "amber" : "gray"}>{reports.filter((r) => r.due).length} due now</Badge>}>
           {reports.length === 0 ? (
-            <p className="text-sm text-muted">
-              No enabled subscriptions. Add one on <Link href="/reports" className="text-blue-700 hover:underline">Director Reports</Link>.
-            </p>
+            <EmptyState icon="mail" title="No recurring emails switched on" compact>
+              Add one on the{" "}
+              <Link href="/reports" className="text-blue-700 hover:underline">
+                Reports
+              </Link>{" "}
+              page.
+            </EmptyState>
           ) : (
             <ul className="space-y-4">
               {reports.map(({ sub, due, report }) => (
                 <li key={sub.id} className="rounded-lg border border-line p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="text-sm">
-                      <p className="font-medium">{report.subject}</p>
+                      <p className="font-medium text-ink">{report.subject}</p>
                       <p className="text-muted">
                         To {sub.recipient_name ? `${sub.recipient_name} <${sub.recipient_email}>` : sub.recipient_email} ·{" "}
                         {FREQUENCY_LABELS[sub.frequency]} · next {due ? "run (due now)" : formatDate(sub.next_send_at)}
@@ -165,13 +173,13 @@ export default async function NotificationsPage() {
                           Download CSV preview
                         </a>
                       )}
-                      <ActionForm action={sendReportNow.bind(null, sub.id)} submitLabel="Send now" variant="secondary" className="flex flex-col items-end gap-2 text-right">
+                      <ActionForm action={sendReportNow.bind(null, sub.id)} submitLabel="Send now" variant="secondary" className="flex justify-end">
                         {null}
                       </ActionForm>
                     </div>
                   </div>
                   <details className="mt-3">
-                    <summary className="cursor-pointer text-sm text-blue-700">Show email</summary>
+                    <summary className="cursor-pointer text-sm font-medium text-blue-700 hover:underline">Show email</summary>
                     <iframe
                       title={`Email preview for ${sub.recipient_email}`}
                       sandbox=""
@@ -185,9 +193,9 @@ export default async function NotificationsPage() {
           )}
         </Card>
 
-        <Card title="Recent Emails">
+        <Card title="Recent emails">
           {deliveries.length === 0 ? (
-            <p className="text-sm text-muted">No emails attempted yet.</p>
+            <EmptyState icon="mail" title="No emails attempted yet" compact />
           ) : (
             <Table head={["When", "To", "Subject", "Status"]}>
               {deliveries.map((d) => (

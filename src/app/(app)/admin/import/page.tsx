@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import { PageHeader } from "@/components/shell/page-header";
 import { LegacyImportForm } from "@/components/admin/legacy-import-form";
-import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireRole } from "@/lib/auth/session";
 import { listDeadlineTypes } from "@/lib/data";
+
+export const metadata: Metadata = { title: "Import legacy list" };
 
 export default async function LegacyImportPage() {
   await requireRole("admin");
@@ -12,13 +14,13 @@ export default async function LegacyImportPage() {
   return (
     <>
       <PageHeader
-        title="Legacy Import"
+        title="Import legacy list"
+        breadcrumbs={[{ label: "Admin", href: "/admin" }]}
         description="Load the CAC conference spreadsheet into the catalog. Each row's conference identity and its year-specific details are stored separately."
-        actions={<ButtonLink href="/admin">Back to Admin</ButtonLink>}
       />
       <div className="space-y-4">
         <Card title="How it works">
-          <ul className="list-disc space-y-1 pl-5 text-sm">
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted marker:text-zinc-400">
             <li>Run a dry run first. It shows every row&apos;s result and saves nothing.</li>
             <li>Rows for the same conference in different years become one conference with one edition per year.</li>
             <li>Existing conferences are matched by name or acronym. Only empty fields are filled; differences are listed for review.</li>
