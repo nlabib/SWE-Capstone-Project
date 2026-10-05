@@ -42,12 +42,30 @@ async function saveLinks(supabase: Supabase, conferenceId: string, form: FormDat
   const themeIds = all(form, "themes");
   const centerIds = all(form, "centers");
 
-  const delThemes = await supabase.from("conference_themes").delete().eq("conference_id", conferenceId);
-  if (delThemes.error) return delThemes.error;
-  if (themeIds.length) {
+  // The form only offers active themes, so links to retired themes are kept
+  // as history rather than dropped because they weren't resubmitted.
+  const linked = await supabase
+    .from("conference_themes")
+    .select("theme_id, themes(is_active)")
+    .eq("conference_id", conferenceId);
+  if (linked.error) return linked.error;
+  const linkedIds = linked.data.map((r) => r.theme_id);
+  const unpicked = linked.data
+    .filter((r) => r.themes?.is_active !== false && !themeIds.includes(r.theme_id))
+    .map((r) => r.theme_id);
+  if (unpicked.length) {
     const r = await supabase
       .from("conference_themes")
-      .insert(themeIds.map((theme_id) => ({ conference_id: conferenceId, theme_id })));
+      .delete()
+      .eq("conference_id", conferenceId)
+      .in("theme_id", unpicked);
+    if (r.error) return r.error;
+  }
+  const added = themeIds.filter((id) => !linkedIds.includes(id));
+  if (added.length) {
+    const r = await supabase
+      .from("conference_themes")
+      .insert(added.map((theme_id) => ({ conference_id: conferenceId, theme_id })));
     if (r.error) return r.error;
   }
 
