@@ -10,9 +10,11 @@ export type CurrentUser = {
   fullName: string | null;
   role: Role;
   // False when an admin has deactivated the account. The database then
-  // grants no access (public.current_user_role() returns null), so the app
+  // grants no access (private.current_app_role() returns null), so the app
   // treats the user the same way.
   isActive: boolean;
+  // True from self sign-up until an admin approves or rejects the account.
+  pendingApproval: boolean;
 };
 
 // The signed-in user and their role, or null. Cached per request, so pages,
@@ -27,7 +29,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   // row or table is missing, fall back to the least-privileged role.
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role, full_name, is_active")
+    .select("role, full_name, is_active, pending_approval")
     .eq("id", claims.sub)
     .maybeSingle();
 
@@ -37,6 +39,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     fullName: profile?.full_name ?? null,
     role: isRole(profile?.role) ? profile.role : "viewer",
     isActive: profile?.is_active !== false,
+    pendingApproval: profile?.pending_approval === true,
   };
 });
 
@@ -45,7 +48,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!user.isActive) redirect("/forbidden");
+  if (!user.isActive) redirect(user.pendingApproval ? "/pending" : "/forbidden");
   return user;
 }
 

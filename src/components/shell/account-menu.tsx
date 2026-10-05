@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import type { CurrentUser } from "@/lib/auth/session";
@@ -16,7 +17,12 @@ export function AccountMenu({ user }: { user: CurrentUser }) {
     <div className="flex items-center gap-3">
       <span className="hidden text-right text-sm leading-tight sm:block">
         <span className="block font-medium">{name}</span>
-        <span className="block text-xs text-muted">{ROLE_LABELS[user.role]}</span>
+        <span className="block text-xs text-muted">
+          {ROLE_LABELS[user.role]} ·{" "}
+          <Link href="/account/password" className="underline hover:text-foreground">
+            Change password
+          </Link>
+        </span>
       </span>
       <span aria-hidden className="grid h-9 w-9 place-items-center rounded-full bg-zinc-200 text-sm font-bold">
         {initials}

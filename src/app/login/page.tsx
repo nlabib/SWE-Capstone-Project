@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { safeNextPath } from "@/lib/auth/roles";
 import { LoginForm } from "./login-form";
 
@@ -15,9 +16,12 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           CCSE Conference Intelligence &amp; Planning Platform
         </p>
         <LoginForm next={safeNextPath(next)} />
-        <p className="mt-6 text-xs text-zinc-500">
-          Accounts are created by the program coordinator. Ask them if you
-          need access.
+        <p className="mt-6 text-sm text-zinc-500">
+          New here?{" "}
+          <Link href="/signup" className="font-medium text-zinc-900 underline dark:text-zinc-100">
+            Request access
+          </Link>
+          . An admin approves new accounts.
         </p>
       </div>
     </main>
