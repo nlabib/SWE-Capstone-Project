@@ -784,12 +784,14 @@ export function planImport(table: Table, snap: Snapshot, opts: PlanOptions): Imp
         }
       }
 
-      // Planning status needs a center: planning records are per center.
+      // Planning status needs a center: planning records are per center. Only
+      // the row's own centers count; the conference's other interests (from the
+      // catalog or other rows) say nothing about who attended.
       const havePlans = snap.planningRecords.filter((p) => p.edition_id === editionId);
       const plannedCenters = new Set<string>();
       for (const row of rows) {
         if (!row.planningStatus) continue;
-        const centers = row.centers.length ? row.centers : [...haveCenters];
+        const centers = row.centers;
         if (!centers.length) {
           row.result.issues.push({ level: "warning", message: "Has a planning status but no center, so no planning record was made." });
           continue;

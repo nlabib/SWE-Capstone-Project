@@ -210,3 +210,14 @@ test("a source link added to an existing record counts as a change", () => {
   assert.deepEqual(plan.rows[0].changes, ["added source link"]);
   assert.equal(plan.summary.imported, 1);
 });
+
+test("a planning status with no center on its row makes no planning records", () => {
+  const head = ["Conference", "Center", "Year", "Attended"];
+  const plan = planImport([head, ["Expo", "CAC", "2026", ""], ["Expo", "", "2026", "Yes"]], seedSnapshot(), {
+    source: "t.csv",
+    newId: counter(),
+    today: TODAY,
+  });
+  assert.equal(plan.summary.planningRecordsCreated, 0);
+  assert.ok(plan.rows[1].issues.some((i) => /no center/.test(i.message)));
+});
