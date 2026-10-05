@@ -1,8 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-// Pages anyone can open without signing in.
-const PUBLIC_PATHS = ["/login"];
+// Paths that skip the sign-in redirect. /api/cron is called by Vercel Cron
+// with no session; those routes check CRON_SECRET themselves.
+const PUBLIC_PATHS = ["/login", "/api/cron"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

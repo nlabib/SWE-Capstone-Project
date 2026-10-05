@@ -9,7 +9,7 @@ import { Table, Td } from "@/components/ui/table";
 import { addDeadline } from "@/lib/actions/deadlines";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { listAlertConfigurations, listCenters, listDeadlines, listDeadlineTypes, listEditionOptions } from "@/lib/data";
+import { listAlertConfigurations, listCenters, listDeadlines, listDeadlineTypes, listEditionOptions, listRecentAlerts } from "@/lib/data";
 import { daysUntil, formatDate, options, VERIFICATION_LABELS } from "@/lib/domain";
 
 function DaysLeft({ days }: { days: number }) {
@@ -22,12 +22,13 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
   await connection(); // days remaining depend on today's date
   const user = await requireUser();
   const showPast = (await searchParams).past === "1";
-  const [deadlines, editions, types, centers, alerts] = await Promise.all([
+  const [deadlines, editions, types, centers, alerts, recentAlerts] = await Promise.all([
     listDeadlines({ upcomingOnly: !showPast }),
     listEditionOptions(),
     listDeadlineTypes(),
     listCenters(),
     listAlertConfigurations(),
+    listRecentAlerts(),
   ]);
   const deadlineAlerts = alerts.filter((a) => a.kind === "deadline");
 
@@ -71,7 +72,32 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
         </Card>
 
         <div className="space-y-4">
-          <Card title="Alert Windows" aside={<span className="text-xs text-muted">In-app</span>}>
+          <Card title="Recent Alerts" aside={<span className="text-xs text-muted">Daily scan</span>}>
+            {recentAlerts.length === 0 ? (
+              <p className="text-sm text-muted">No alerts yet. The daily scan raises one when a deadline enters a reminder window.</p>
+            ) : (
+              <ul className="space-y-2 text-sm">
+                {recentAlerts.map((a) => (
+                  <li key={a.id}>
+                    <Link href={`/catalog/${a.conference_id}`} className="font-medium text-blue-700 hover:underline">
+                      {a.title}
+                    </Link>
+                    <span className="block text-muted">
+                      {a.due_date ? (
+                        <>
+                          {formatDate(a.due_date)} · <DaysLeft days={daysUntil(a.due_date)} /> · {a.centers?.code ?? "All centers"}
+                        </>
+                      ) : (
+                        a.detail
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          <Card title="Alert Windows" aside={<span className="text-xs text-muted">In-app and email</span>}>
             {deadlineAlerts.length === 0 ? (
               <p className="text-sm text-muted">No reminder windows configured.</p>
             ) : (
@@ -90,7 +116,8 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
               </ul>
             )}
             <p className="mt-3 text-xs text-muted">
-              Alerts show the conference, deadline type and date, days remaining, and the responsible center.
+              Alerts show the conference, deadline type and date, days remaining, and the responsible center. The
+              deadline owner and admins also get them by email.
             </p>
           </Card>
 

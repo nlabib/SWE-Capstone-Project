@@ -286,8 +286,47 @@ export async function listReportSubscriptions() {
   return query((s) =>
     s
       .from("report_subscriptions")
-      .select("id, recipient_name, recipient_email, frequency, reporting_period_days, is_enabled, centers(code)")
+      .select(
+        "id, recipient_name, recipient_email, frequency, reporting_period_days, is_enabled, last_sent_at, next_send_at, centers(code)",
+      )
       .order("created_at"),
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Scheduled jobs (alerts, director report emails)
+// ---------------------------------------------------------------------------
+
+/** In-app alerts the daily scan raised, newest first. */
+export async function listRecentAlerts(limit = 15) {
+  return query((s) =>
+    s
+      .from("alert_events")
+      .select("id, kind, title, detail, due_date, window_days, created_at, conference_id, centers(code)")
+      .order("created_at", { ascending: false })
+      .limit(limit),
+  );
+}
+
+/** Admin-only under RLS. */
+export async function listJobRuns(limit = 10) {
+  return query((s) =>
+    s
+      .from("job_runs")
+      .select("id, job, trigger, status, summary, error, started_at, finished_at")
+      .order("started_at", { ascending: false })
+      .limit(limit),
+  );
+}
+
+/** Admin-only under RLS. */
+export async function listEmailDeliveries(limit = 20) {
+  return query((s) =>
+    s
+      .from("email_deliveries")
+      .select("id, kind, recipient_email, subject, status, error, created_at")
+      .order("created_at", { ascending: false })
+      .limit(limit),
   );
 }
 
