@@ -23,6 +23,13 @@ test("next send follows the frequency, with an hour of slack for the daily cron"
   assert.ok(isDue({ is_enabled: true, next_send_at: nextSendAt("weekly", from).toISOString() }, new Date("2026-10-12T13:00:00Z")));
 });
 
+test("monthly and quarterly sends clamp to the end of shorter months", () => {
+  assert.equal(nextSendAt("monthly", new Date("2027-01-31T13:00:00Z")).toISOString(), "2027-02-28T12:00:00.000Z");
+  assert.equal(nextSendAt("monthly", new Date("2028-01-31T13:00:00Z")).toISOString(), "2028-02-29T12:00:00.000Z");
+  assert.equal(nextSendAt("quarterly", new Date("2026-11-30T13:00:00Z")).toISOString(), "2027-02-28T12:00:00.000Z");
+  assert.equal(nextSendAt("monthly", new Date("2026-12-15T13:00:00Z")).toISOString(), "2027-01-15T12:00:00.000Z");
+});
+
 test("a subscription is due when never scheduled or its time has come, and never when paused", () => {
   const now = new Date("2026-10-05T13:00:00Z");
   assert.ok(isDue({ is_enabled: true, next_send_at: null }, now));

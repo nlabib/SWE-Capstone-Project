@@ -14,9 +14,14 @@ export const FREQUENCY_DAYS: Record<ReportFrequency, number> = {
 /** When a subscription is next due after a send at `from`. */
 export function nextSendAt(frequency: ReportFrequency, from: Date): Date {
   const next = new Date(from);
-  if (frequency === "monthly") next.setUTCMonth(next.getUTCMonth() + 1);
-  else if (frequency === "quarterly") next.setUTCMonth(next.getUTCMonth() + 3);
-  else next.setTime(next.getTime() + FREQUENCY_DAYS[frequency] * DAY);
+  if (frequency === "monthly" || frequency === "quarterly") {
+    // Jan 31 + 1 month is Feb 28/29, not Mar 3: move from day 1, then clamp.
+    const day = next.getUTCDate();
+    next.setUTCDate(1);
+    next.setUTCMonth(next.getUTCMonth() + (frequency === "monthly" ? 1 : 3));
+    const lastDay = new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate();
+    next.setUTCDate(Math.min(day, lastDay));
+  } else next.setTime(next.getTime() + FREQUENCY_DAYS[frequency] * DAY);
   // Cron runs once a day; leave an hour of slack so a send at 13:05 is due
   // again by 13:00 next cycle.
   next.setTime(next.getTime() - 60 * 60 * 1000);

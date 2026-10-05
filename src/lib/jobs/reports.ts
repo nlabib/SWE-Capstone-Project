@@ -22,6 +22,9 @@ export const STATUS_GROUPS = {
   planned: ["tentatively_planned", "approved"],
 } as const;
 
+/** How long a claimed subscription stays out of other runs while it sends. */
+const CLAIM_LEASE_MS = 2 * 60 * 60 * 1000;
+
 /** Rows per section in the email body; the CSV always has all of them. */
 const EMAIL_ROWS = 10;
 
@@ -423,6 +426,20 @@ export async function runReports(
 
   const data = await loadReportData(db, now);
   for (const sub of subs) {
+    // Claim the row before sending: move next_send_at out of reach only if
+    // nobody else changed it since we read it. An overlapping cron run or a
+    // Send now click then finds no row and skips instead of sending twice.
+    const lease = new Date(now.getTime() + CLAIM_LEASE_MS).toISOString();
+    let claim = db.from("report_subscriptions").update({ next_send_at: lease }).eq("id", sub.id);
+    claim = sub.next_send_at == null ? claim.is("next_send_at", null) : claim.eq("next_send_at", sub.next_send_at);
+    if (check(await claim.select("id")).length === 0) {
+      summary.due--;
+      continue;
+    }
+    const release = async () => {
+      check(await db.from("report_subscriptions").update({ next_send_at: sub.next_send_at }).eq("id", sub.id).select("id"));
+    };
+
     const report = buildReport(sub, data, now);
     const result = await sender.send({
       to: report.to,
@@ -456,9 +473,11 @@ export async function runReports(
           .select("id"),
       );
     } else if (result.status === "skipped") {
+      await release();
       summary.skipped++;
       summary.emailNote = result.reason;
     } else {
+      await release();
       summary.failed++;
       summary.emailNote = result.error;
     }
