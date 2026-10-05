@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef } from "react";
+import { FormMessage } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
 import { MIN_PASSWORD_LENGTH } from "@/lib/admin/lists";
@@ -15,7 +16,7 @@ export function PasswordForm() {
   }, [state]);
 
   return (
-    <form ref={ref} action={action} className="space-y-3">
+    <form ref={ref} action={action} className="space-y-4">
       <Field label="Current password">
         <Input name="current_password" type="password" required autoComplete="current-password" />
       </Field>
@@ -29,11 +30,7 @@ export function PasswordForm() {
         <Button type="submit" variant="primary" disabled={pending}>
           {pending ? "Saving…" : "Change password"}
         </Button>
-        {state && (
-          <p role={state.ok ? "status" : "alert"} className={`text-sm ${state.ok ? "text-emerald-700" : "text-red-700"}`}>
-            {state.message}
-          </p>
-        )}
+        <FormMessage state={state} />
       </div>
     </form>
   );

@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ConferenceForm } from "@/components/catalog/conference-form";
 import { PageHeader } from "@/components/shell/page-header";
@@ -16,21 +15,19 @@ export default async function EditConferencePage({ params }: PageProps<"/catalog
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-sm text-muted">
-        <Link href="/catalog" className="hover:underline">
-          Conference Catalog
-        </Link>{" "}
-        /{" "}
-        <Link href={`/catalog/${c.id}`} className="hover:underline">
-          {c.acronym ?? c.name}
-        </Link>{" "}
-        / Edit
-      </nav>
-      <PageHeader title={`Edit ${c.name}`} />
-      <Card>
+      <PageHeader
+        title="Edit profile"
+        breadcrumbs={[
+          { label: "Catalog", href: "/catalog" },
+          { label: c.acronym ?? c.name, href: `/catalog/${c.id}` },
+        ]}
+        description={`Changes apply to ${c.name} across all its editions.`}
+      />
+      <Card className="max-w-4xl">
         <ConferenceForm
           action={updateConference.bind(null, c.id)}
-          submitLabel="Save Changes"
+          submitLabel="Save changes"
+          cancelHref={`/catalog/${c.id}`}
           defaults={{
             ...c,
             themeIds: c.conference_themes.map((t) => t.theme_id),

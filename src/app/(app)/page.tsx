@@ -3,140 +3,223 @@ import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { InfoStatusBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, Stat } from "@/components/ui/card";
+import { Card, CardLink, EmptyState, Stat } from "@/components/ui/card";
+import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import { getDashboardCounts, listDeadlines, listEditionsNeedingAttention, listReportSubscriptions } from "@/lib/data";
 import { centerList, daysUntil, formatDate } from "@/lib/domain";
 
+// The sponsor lifecycle (SDS 6.1), each step linked to where it happens.
+const LIFECYCLE: { label: string; href: string }[] = [
+  { label: "Discover", href: "/discover" },
+  { label: "Verify", href: "/discover#review" },
+  { label: "Catalog", href: "/catalog" },
+  { label: "Evaluate & budget", href: "/plan" },
+  { label: "Track deadlines", href: "/deadlines" },
+  { label: "Report outcomes", href: "/outcomes" },
+];
+
+function DaysChip({ days }: { days: number }) {
+  const tone = days <= 7 ? "bg-red-600 text-white" : days <= 30 ? "bg-gold text-ink" : "bg-ink text-white";
+  return (
+    <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-lg text-center leading-none ${tone}`}>
+      <span>
+        <span className="block text-base font-bold">{days === 0 ? "!" : days}</span>
+        <span className="text-[9px] font-semibold uppercase tracking-wider opacity-80">{days === 0 ? "today" : days === 1 ? "day" : "days"}</span>
+      </span>
+    </span>
+  );
+}
+
 export default async function DashboardPage() {
   await connection(); // deadline countdowns depend on today's date
   const user = await requireUser();
   const isAdmin = can(user.role, "admin:manage");
+  const canEditCatalog = can(user.role, "catalog:edit");
+  const canRecommend = can(user.role, "conference:recommend");
   const [counts, attention, deadlines, subscriptions] = await Promise.all([
     getDashboardCounts(),
     listEditionsNeedingAttention(),
     listDeadlines({ upcomingOnly: true }),
     isAdmin ? listReportSubscriptions() : Promise.resolve([]),
   ]);
+  const firstName = user.fullName?.split(/\s+/)[0];
+  const needsReview = counts.needsVerification + counts.pendingSubmissions;
+  const soon = deadlines.filter((d) => daysUntil(d.dueDate) <= 14).length;
 
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        description="Decision-relevant conference intelligence for CAC and CDSA."
+        title={firstName ? `Welcome back, ${firstName}` : "Dashboard"}
+        description="Here's what needs attention across CAC and CDSA conferences."
         actions={
           <>
-            <ButtonLink href="/reports">Export CSV</ButtonLink>
-            {can(user.role, "conference:recommend") && (
-              <ButtonLink href="/discover" variant="gold">
-                + Add / Check Conference
+            <ButtonLink href="/reports">
+              <Icon name="download" />
+              Export CSV
+            </ButtonLink>
+            {canEditCatalog ? (
+              <ButtonLink href="/catalog/new" variant="gold">
+                <Icon name="plus" />
+                Add conference
               </ButtonLink>
-            )}
+            ) : canRecommend ? (
+              <ButtonLink href="/discover" variant="gold">
+                <Icon name="plus" />
+                Recommend a conference
+              </ButtonLink>
+            ) : null}
           </>
         }
       />
 
-      <p className="mb-6 rounded-lg border border-line bg-white px-4 py-3 text-sm text-muted">
-        <span className="font-semibold text-foreground">Lifecycle:</span> Discover → Verify → Catalog → Evaluate →
-        Plan / Budget → Monitor Deadlines → Attend → Document Outcomes → Follow Up → Use History
-      </p>
-
       <div className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <Stat label="Known Conferences" value={counts.conferences} note="Active catalog entries" />
+        <Stat label="Conferences" value={counts.conferences} note="Active in the catalog" icon="catalog" href="/catalog" />
         <Stat
-          label="Needs Review"
-          value={counts.needsVerification + counts.pendingSubmissions}
-          note={`${counts.pendingSubmissions} submitted, ${counts.needsVerification} editions to verify`}
+          label="Needs review"
+          value={needsReview}
+          note={`${counts.pendingSubmissions} submitted · ${counts.needsVerification} to verify`}
+          icon="inbox"
+          href={counts.pendingSubmissions > 0 ? "/discover#review" : "/catalog"}
+          highlight={needsReview > 0}
         />
-        <Stat label="Upcoming Deadlines" value={counts.upcomingDeadlines} note="Across all editions" />
         <Stat
-          label="Director Reports"
-          value={isAdmin ? subscriptions.filter((s) => s.is_enabled).length : "—"}
-          note={isAdmin ? "Active recurring subscriptions" : "Visible to admins"}
+          label="Upcoming deadlines"
+          value={counts.upcomingDeadlines}
+          note={soon > 0 ? `${soon} in the next 2 weeks` : "None in the next 2 weeks"}
+          icon="clock"
+          href="/deadlines"
+          highlight={soon > 0}
         />
+        {isAdmin ? (
+          <Stat
+            label="Director reports"
+            value={subscriptions.filter((s) => s.is_enabled).length}
+            note="Active recurring emails"
+            icon="mail"
+            href="/reports"
+          />
+        ) : (
+          <Stat label="Your role" value={<span className="text-xl">{user.role === "viewer" ? "Read-only" : "Contributor"}</span>} icon="users" />
+        )}
       </div>
 
+      {counts.conferences === 0 && canEditCatalog && (
+        <Card title="Get started" description="Three steps to a working catalog." className="mb-6">
+          <ol className="grid gap-3 md:grid-cols-3">
+            {[
+              { n: 1, title: "Add a conference", text: "Its name, website, themes and which centers care about it.", href: "/catalog/new" },
+              { n: 2, title: "Add this year's edition", text: "Dates, location and where the information came from.", href: "/catalog" },
+              { n: 3, title: "Record its deadlines", text: "Reminders then show up here and in director reports.", href: "/deadlines" },
+            ].map((s) => (
+              <li key={s.n}>
+                <Link href={s.href} className="flex h-full gap-3 rounded-lg border border-line p-4 transition hover:border-zinc-300 hover:bg-zinc-50">
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gold text-sm font-bold text-ink">{s.n}</span>
+                  <span>
+                    <span className="block text-sm font-semibold text-ink">{s.title}</span>
+                    <span className="block text-sm text-muted">{s.text}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
-        <Card title="Action Queue" aside={<span className="text-xs text-muted">Human review first</span>}>
-          {attention.length === 0 && counts.pendingSubmissions === 0 ? (
-            <p className="text-sm text-muted">
-              Nothing needs attention.{" "}
-              {counts.conferences === 0 && (
-                <>
-                  Start by{" "}
-                  <Link href="/catalog/new" className="text-blue-700 hover:underline">
-                    adding a conference
-                  </Link>
-                  .
-                </>
-              )}
-            </p>
+        <Card
+          title="Action queue"
+          description="Editions whose information still needs a person."
+        >
+          {counts.pendingSubmissions > 0 && (
+            <Link
+              href="/discover#review"
+              className="mb-4 flex items-center gap-3 rounded-lg border border-gold-dark/50 bg-gold/10 px-4 py-3 text-sm transition hover:bg-gold/20"
+            >
+              <Icon name="inbox" className="h-5 w-5 text-ink" />
+              <span className="flex-1">
+                <span className="font-semibold text-ink">
+                  {counts.pendingSubmissions} submission{counts.pendingSubmissions === 1 ? "" : "s"}
+                </span>{" "}
+                waiting in the review queue
+              </span>
+              <Icon name="chevronRight" className="text-zinc-500" />
+            </Link>
+          )}
+          {attention.length === 0 ? (
+            <EmptyState icon="checkCircle" title="All caught up" compact={counts.pendingSubmissions > 0}>
+              {counts.conferences === 0
+                ? "Once conferences are in the catalog, editions that need research or verification show up here."
+                : "No editions need research or verification right now."}
+            </EmptyState>
           ) : (
-            <>
-              {counts.pendingSubmissions > 0 && (
-                <p className="mb-3 text-sm">
-                  <Link href="/discover#review" className="font-medium text-blue-700 hover:underline">
-                    {counts.pendingSubmissions} submission{counts.pendingSubmissions === 1 ? "" : "s"} waiting in the
-                    review queue
-                  </Link>
-                </p>
-              )}
-              {attention.length > 0 && (
-                <Table head={["Edition", "Center", "Information Status", "Next Action"]}>
-                  {attention.slice(0, 8).map((item) => (
-                    <tr key={item.id}>
-                      <Td>
-                        <Link href={`/catalog/${item.conferenceId}`} className="font-medium text-blue-700 hover:underline">
-                          {item.label}
-                        </Link>
-                      </Td>
-                      <Td>{centerList(item.centers)}</Td>
-                      <Td>
-                        <InfoStatusBadge status={item.status} />
-                      </Td>
-                      <Td className="text-muted">{item.nextAction}</Td>
-                    </tr>
-                  ))}
-                </Table>
-              )}
-            </>
+            <Table head={["Edition", "Center", "Status", "Next step"]}>
+              {attention.slice(0, 8).map((item) => (
+                <tr key={item.id}>
+                  <Td>
+                    <Link href={`/catalog/${item.conferenceId}`} className="font-medium text-blue-700 hover:underline">
+                      {item.label}
+                    </Link>
+                  </Td>
+                  <Td className="whitespace-nowrap">{centerList(item.centers)}</Td>
+                  <Td>
+                    <InfoStatusBadge status={item.status} />
+                  </Td>
+                  <Td className="text-muted">{item.nextAction}</Td>
+                </tr>
+              ))}
+            </Table>
           )}
         </Card>
 
-        <Card
-          title="Approaching Deadlines"
-          aside={
-            <Link href="/deadlines" className="text-sm text-blue-700 hover:underline">
-              Open
-            </Link>
-          }
-        >
+        <Card title="Approaching deadlines" aside={<CardLink href="/deadlines">All deadlines</CardLink>}>
           {deadlines.length === 0 ? (
-            <p className="text-sm text-muted">No upcoming deadlines recorded.</p>
+            <EmptyState icon="calendar" title="No upcoming deadlines">
+              Deadlines added to conference editions appear here with a countdown.
+            </EmptyState>
           ) : (
-            <ul className="space-y-3">
-              {deadlines.slice(0, 5).map((d) => (
-                <li key={d.id} className="flex items-center gap-4">
-                  <span className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-ink text-center leading-none text-white">
-                    <span>
-                      <span className="block text-lg font-bold">{daysUntil(d.dueDate)}</span>
-                      <span className="text-[9px] uppercase tracking-wider text-gold">days</span>
+            <ul className="-my-2 divide-y divide-line">
+              {deadlines.slice(0, 6).map((d) => (
+                <li key={d.id}>
+                  <Link href={`/catalog/${d.conferenceId}`} className="-mx-2 flex items-center gap-4 rounded-lg px-2 py-3 hover:bg-zinc-50">
+                    <DaysChip days={daysUntil(d.dueDate)} />
+                    <span className="min-w-0 text-sm">
+                      <span className="block truncate font-medium text-ink">
+                        {d.edition} · {d.type}
+                      </span>
+                      <span className="text-muted">
+                        {formatDate(d.dueDate)} · {d.center ?? "All centers"}
+                      </span>
                     </span>
-                  </span>
-                  <span className="text-sm">
-                    <span className="block font-medium">{d.type}</span>
-                    <span className="text-muted">
-                      {d.edition} · {formatDate(d.dueDate)} · {d.center ?? "All centers"}
-                    </span>
-                  </span>
+                  </Link>
                 </li>
               ))}
             </ul>
           )}
         </Card>
       </div>
+
+      <section aria-labelledby="lifecycle" className="mt-6 rounded-xl border border-line bg-white px-5 py-4 shadow-sm">
+        <h2 id="lifecycle" className="text-sm font-semibold text-ink">
+          How a conference moves through the platform
+        </h2>
+        <ol className="mt-3 flex flex-wrap items-center gap-2">
+          {LIFECYCLE.map((step, i) => (
+            <li key={step.label} className="flex items-center gap-2">
+              <Link
+                href={step.href}
+                className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition hover:border-zinc-300 hover:bg-zinc-50"
+              >
+                <span className="grid h-5 w-5 place-items-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-600">{i + 1}</span>
+                {step.label}
+              </Link>
+              {i < LIFECYCLE.length - 1 && <Icon name="chevronRight" className="h-4 w-4 text-zinc-300" />}
+            </li>
+          ))}
+        </ol>
+      </section>
     </>
   );
 }

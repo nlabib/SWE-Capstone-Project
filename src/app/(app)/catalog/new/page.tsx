@@ -1,10 +1,12 @@
-import Link from "next/link";
+import type { Metadata } from "next";
 import { ConferenceForm } from "@/components/catalog/conference-form";
 import { PageHeader } from "@/components/shell/page-header";
 import { Card, Notice } from "@/components/ui/card";
 import { createConference } from "@/lib/actions/catalog";
 import { requirePermission } from "@/lib/auth/session";
 import { getSubmission } from "@/lib/data";
+
+export const metadata: Metadata = { title: "Add conference" };
 
 export default async function NewConferencePage({ searchParams }: PageProps<"/catalog/new">) {
   await requirePermission("catalog:edit");
@@ -13,19 +15,14 @@ export default async function NewConferencePage({ searchParams }: PageProps<"/ca
 
   return (
     <>
-      <nav aria-label="Breadcrumb" className="mb-2 text-sm text-muted">
-        <Link href="/catalog" className="hover:underline">
-          Conference Catalog
-        </Link>{" "}
-        / New
-      </nav>
       <PageHeader
-        title="Add a Conference"
-        description="Record the conference's stable identity. Add yearly editions on the next screen."
+        title="Add a conference"
+        breadcrumbs={[{ label: "Catalog", href: "/catalog" }]}
+        description="Start with the conference's profile. After saving, you'll add its yearly editions."
       />
-      <Card>
+      <Card className="max-w-4xl">
         {submission && (
-          <div className="mb-4">
+          <div className="mb-6">
             <Notice>
               Creating from a review-queue submission
               {submission.submitted_url ? ` (${submission.submitted_url})` : ""}. Saving approves the submission.
@@ -34,7 +31,8 @@ export default async function NewConferencePage({ searchParams }: PageProps<"/ca
         )}
         <ConferenceForm
           action={createConference}
-          submitLabel="Save Conference"
+          submitLabel="Save conference"
+          cancelHref={submission ? "/discover#review" : "/catalog"}
           submissionId={submission?.id}
           defaults={{
             name: submission?.conference_name,
