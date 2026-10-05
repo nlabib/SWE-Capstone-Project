@@ -40,7 +40,7 @@ The schema lives in `supabase/migrations` as versioned SQL files (SDS section 5)
 npx supabase gen types typescript --project-id nlzkavevdrzqczkexdjd > src/lib/supabase/database.types.ts
 ```
 
-Main tables: `conferences` (stable identity) and `conference_editions` (one per year, never overwritten), `themes`, `centers`, `conference_center_interests`, `source_evidence`, `intake_submissions` and `extraction_suggestions` (review queue), `evaluation_criteria`, `edition_evaluations`, `planning_records`, `deadlines`, `alert_configurations`, `report_subscriptions`, `outcome_reports`, `follow_up_actions`, `profiles` and `audit_log`.
+Main tables: `conferences` (stable identity) and `conference_editions` (one per year, never overwritten), `themes`, `centers`, `conference_center_interests`, `source_evidence`, `intake_submissions` and `extraction_suggestions` (review queue), `evaluation_criteria`, `edition_evaluations`, `planning_records`, `deadlines`, `alert_configurations`, `alert_events`, `report_subscriptions`, `email_deliveries`, `job_runs`, `outcome_reports`, `follow_up_actions`, `profiles` and `audit_log`.
 
 Row level security enforces the roles above: anon sees nothing; every role reads the catalog, plans, deadlines and outcomes; admins write everything; contributors can submit intake requests and source URLs and write their own outcome reports and follow-ups; report subscriptions and the audit log are admin-only.
 
@@ -58,3 +58,20 @@ A profile row is created automatically when an account is added. The first accou
 ## Deployment
 
 Pushes to `main` deploy to production on Vercel; other branches get preview deployments. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Vercel project's environment variables. Never commit `.env.local` or the Supabase service role key.
+
+## Scheduled jobs: deadline alerts and director reports
+
+Two Vercel Cron jobs (see `vercel.json`) call protected route handlers once a day:
+
+- `/api/cron/deadline-alerts` (12:00 UTC) raises in-app alerts when a deadline enters a reminder window from `alert_configurations` (default 90/60/30/14/7 days) and when a new conference is added for a center. Each alert fires once (`alert_events.dedupe_key`). The deadline owner and admins get a digest email; new-conference notices go to members of the interested centers.
+- `/api/cron/director-reports` (13:00 UTC) sends every `report_subscriptions` row that is due, with the CSV attached, then schedules the next one from its frequency (weekly by default; the cadence is still a sponsor decision).
+
+Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (Resend by default). Set these in Vercel (see `.env.example`):
+
+- `CRON_SECRET`: Vercel Cron sends it as a bearer token. Without it the routes refuse every request.
+- `SUPABASE_SERVICE_ROLE_KEY`: the jobs read and write past RLS. Server-only.
+- `RESEND_API_KEY` and `EMAIL_FROM`: without a key, alerts still appear in the app and every email is skipped, not failed. Admin shows "needs API key".
+
+Admin > "Alerts and report emails" previews what the next run would raise and send (read-only), shows recent runs and emails, and has Run now / Send now buttons.
+
+To trigger a job by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/deadline-alerts`.

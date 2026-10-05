@@ -79,6 +79,90 @@ export type Database = {
           },
         ]
       }
+      alert_events: {
+        Row: {
+          alert_configuration_id: string | null
+          center_id: string | null
+          conference_id: string | null
+          created_at: string
+          deadline_id: string | null
+          dedupe_key: string
+          detail: string | null
+          due_date: string | null
+          edition_id: string | null
+          id: string
+          kind: string
+          title: string
+          window_days: number | null
+        }
+        Insert: {
+          alert_configuration_id?: string | null
+          center_id?: string | null
+          conference_id?: string | null
+          created_at?: string
+          deadline_id?: string | null
+          dedupe_key: string
+          detail?: string | null
+          due_date?: string | null
+          edition_id?: string | null
+          id?: string
+          kind: string
+          title: string
+          window_days?: number | null
+        }
+        Update: {
+          alert_configuration_id?: string | null
+          center_id?: string | null
+          conference_id?: string | null
+          created_at?: string
+          deadline_id?: string | null
+          dedupe_key?: string
+          detail?: string | null
+          due_date?: string | null
+          edition_id?: string | null
+          id?: string
+          kind?: string
+          title?: string
+          window_days?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alert_events_alert_configuration_id_fkey"
+            columns: ["alert_configuration_id"]
+            isOneToOne: false
+            referencedRelation: "alert_configurations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alert_events_center_id_fkey"
+            columns: ["center_id"]
+            isOneToOne: false
+            referencedRelation: "centers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alert_events_conference_id_fkey"
+            columns: ["conference_id"]
+            isOneToOne: false
+            referencedRelation: "conferences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alert_events_deadline_id_fkey"
+            columns: ["deadline_id"]
+            isOneToOne: false
+            referencedRelation: "deadlines"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alert_events_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "conference_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       audit_log: {
         Row: {
           action: string
@@ -552,6 +636,56 @@ export type Database = {
           },
         ]
       }
+      email_deliveries: {
+        Row: {
+          alert_event_ids: string[]
+          created_at: string
+          error: string | null
+          id: string
+          kind: string
+          provider: string | null
+          provider_message_id: string | null
+          recipient_email: string
+          report_subscription_id: string | null
+          status: string
+          subject: string
+        }
+        Insert: {
+          alert_event_ids?: string[]
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind: string
+          provider?: string | null
+          provider_message_id?: string | null
+          recipient_email: string
+          report_subscription_id?: string | null
+          status: string
+          subject: string
+        }
+        Update: {
+          alert_event_ids?: string[]
+          created_at?: string
+          error?: string | null
+          id?: string
+          kind?: string
+          provider?: string | null
+          provider_message_id?: string | null
+          recipient_email?: string
+          report_subscription_id?: string | null
+          status?: string
+          subject?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_deliveries_report_subscription_id_fkey"
+            columns: ["report_subscription_id"]
+            isOneToOne: false
+            referencedRelation: "report_subscriptions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       evaluation_criteria: {
         Row: {
           center_id: string | null
@@ -835,6 +969,39 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      job_runs: {
+        Row: {
+          error: string | null
+          finished_at: string | null
+          id: string
+          job: string
+          started_at: string
+          status: string
+          summary: Json
+          trigger: string
+        }
+        Insert: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          job: string
+          started_at?: string
+          status?: string
+          summary?: Json
+          trigger?: string
+        }
+        Update: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          job?: string
+          started_at?: string
+          status?: string
+          summary?: Json
+          trigger?: string
+        }
+        Relationships: []
       }
       outcome_reports: {
         Row: {

@@ -1,0 +1,210 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { PageHeader } from "@/components/shell/page-header";
+import { ActionForm } from "@/components/ui/action-form";
+import { Badge } from "@/components/ui/badge";
+import { Card, Notice } from "@/components/ui/card";
+import { Table, Td } from "@/components/ui/table";
+import { runJobNow, sendReportNow } from "@/lib/actions/jobs";
+import { requireRole } from "@/lib/auth/session";
+import { listEmailDeliveries, listJobRuns } from "@/lib/data";
+import { FREQUENCY_LABELS, formatDate } from "@/lib/domain";
+import { buildAlertEmails, planAlerts } from "@/lib/jobs/alerts";
+import { buildReport, listSubscriptionsForJob, loadReportData } from "@/lib/jobs/reports";
+import { JOB_LABELS, jobSettings, type JobName } from "@/lib/jobs/run";
+import { isDue } from "@/lib/jobs/schedule";
+import { createClient } from "@/lib/supabase/server";
+
+const SCHEDULES: Record<JobName, string> = {
+  deadline_alerts: "Daily, 12:00 UTC",
+  director_reports: "Daily check, 13:00 UTC; each subscription's frequency decides when it sends",
+};
+
+function formatTime(iso: string | null) {
+  if (!iso) return "—";
+  return new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
+}
+
+function summaryText(job: string, summary: unknown): string {
+  const s = (summary ?? {}) as Record<string, number | string | undefined>;
+  if (job === "deadline_alerts" && s.alertsRaised != null) {
+    return `${s.alertsRaised} alerts, ${s.emailsSent} sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed`;
+  }
+  if (job === "director_reports" && s.due != null) {
+    return `${s.due} due, ${s.sent} sent, ${s.skipped} skipped, ${s.failed} failed`;
+  }
+  return "";
+}
+
+const statusTone = { ok: "green", sent: "green", running: "blue", skipped: "amber", failed: "red" } as const;
+
+// Dry run of both scheduled jobs: what the next run would raise and send,
+// read with the admin's own access. Nothing is written or sent from here
+// except by the explicit Run now / Send now buttons.
+export default async function NotificationsPage() {
+  await requireRole("admin");
+  await connection(); // previews depend on today's date
+  const now = new Date();
+  const db = await createClient();
+  const [alerts, subscriptions, reportData, runs, deliveries] = await Promise.all([
+    planAlerts(db, now),
+    listSubscriptionsForJob(db),
+    loadReportData(db, now),
+    listJobRuns(),
+    listEmailDeliveries(),
+  ]);
+  const alertEmails = buildAlertEmails(alerts);
+  const reports = subscriptions.map((sub) => ({ sub, due: isDue(sub, now), report: buildReport(sub, reportData, now) }));
+  const settings = jobSettings();
+  const lastRun = (job: JobName) => runs.find((r) => r.job === job);
+
+  return (
+    <>
+      <PageHeader
+        title="Alerts & Report Emails"
+        description="Preview what the daily jobs would raise and send, run them now, and see what went out."
+      />
+
+      <div className="space-y-4">
+        {!settings.email && (
+          <Notice tone="warn">
+            Email needs an API key. Add RESEND_API_KEY in Vercel to send. Until then the jobs still raise in-app
+            alerts and skip every email without failing.
+          </Notice>
+        )}
+        {!(settings.cronSecret && settings.serviceKey) && (
+          <Notice tone="warn">
+            The daily jobs need {[!settings.cronSecret && "CRON_SECRET", !settings.serviceKey && "SUPABASE_SERVICE_ROLE_KEY"].filter(Boolean).join(" and ")} in
+            Vercel before they can run. The previews below work without them.
+          </Notice>
+        )}
+
+        <Card title="Scheduled Jobs">
+          <ul className="divide-y divide-line">
+            {(Object.keys(JOB_LABELS) as JobName[]).map((job) => {
+              const run = lastRun(job);
+              return (
+                <li key={job} className="flex flex-wrap items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                  <div className="text-sm">
+                    <p className="font-medium">{JOB_LABELS[job]}</p>
+                    <p className="text-muted">{SCHEDULES[job]}</p>
+                    <p className="mt-1 text-muted">
+                      {run ? (
+                        <>
+                          Last run {formatTime(run.started_at)} ({run.trigger}){" "}
+                          <Badge tone={statusTone[run.status as keyof typeof statusTone] ?? "gray"}>{run.status}</Badge>{" "}
+                          {run.error ?? summaryText(job, run.summary)}
+                        </>
+                      ) : (
+                        "Hasn't run yet."
+                      )}
+                    </p>
+                  </div>
+                  <ActionForm action={runJobNow.bind(null, job)} submitLabel="Run now" variant="secondary" className="flex flex-col items-end gap-2 text-right">
+                    {null}
+                  </ActionForm>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+
+        <Card
+          title="Preview: Alerts the Next Run Would Raise"
+          aside={<span className="text-xs text-muted">{alerts.length} new · {alertEmails.length} emails</span>}
+        >
+          {alerts.length === 0 ? (
+            <p className="text-sm text-muted">
+              Nothing new. Deadlines alert once per reminder window; new conferences once each.
+            </p>
+          ) : (
+            <Table head={["Alert", "Details", "Rule", "Email to"]}>
+              {alerts.map((a) => (
+                <tr key={a.dedupeKey}>
+                  <Td>
+                    <Link href={`/catalog/${a.conferenceId}`} className="text-blue-700 hover:underline">
+                      {a.title}
+                    </Link>
+                  </Td>
+                  <Td>{a.detail}</Td>
+                  <Td>
+                    {a.configName}
+                    {a.windowDays != null && <span className="block text-muted">{a.windowDays}-day window</span>}
+                  </Td>
+                  <Td>{a.recipients.length ? a.recipients.join(", ") : <span className="text-muted">In-app only</span>}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+
+        <Card title="Preview: Director Reports" aside={<span className="text-xs text-muted">{reports.filter((r) => r.due).length} due now</span>}>
+          {reports.length === 0 ? (
+            <p className="text-sm text-muted">
+              No enabled subscriptions. Add one on <Link href="/reports" className="text-blue-700 hover:underline">Director Reports</Link>.
+            </p>
+          ) : (
+            <ul className="space-y-4">
+              {reports.map(({ sub, due, report }) => (
+                <li key={sub.id} className="rounded-lg border border-line p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="text-sm">
+                      <p className="font-medium">{report.subject}</p>
+                      <p className="text-muted">
+                        To {sub.recipient_name ? `${sub.recipient_name} <${sub.recipient_email}>` : sub.recipient_email} ·{" "}
+                        {FREQUENCY_LABELS[sub.frequency]} · next {due ? "run (due now)" : formatDate(sub.next_send_at)}
+                        {sub.last_sent_at && ` · last sent ${formatDate(sub.last_sent_at)}`}
+                      </p>
+                      <p className="mt-1 text-muted">
+                        {report.sections.map((s) => `${s.title}: ${s.items.length}`).join(" · ")}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      {report.csv && (
+                        <a href={`/admin/notifications/report-csv?id=${sub.id}`} className="text-sm text-blue-700 hover:underline">
+                          Download CSV preview
+                        </a>
+                      )}
+                      <ActionForm action={sendReportNow.bind(null, sub.id)} submitLabel="Send now" variant="secondary" className="flex flex-col items-end gap-2 text-right">
+                        {null}
+                      </ActionForm>
+                    </div>
+                  </div>
+                  <details className="mt-3">
+                    <summary className="cursor-pointer text-sm text-blue-700">Show email</summary>
+                    <iframe
+                      title={`Email preview for ${sub.recipient_email}`}
+                      sandbox=""
+                      srcDoc={report.html}
+                      className="mt-2 h-[32rem] w-full rounded-lg border border-line bg-white"
+                    />
+                  </details>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Recent Emails">
+          {deliveries.length === 0 ? (
+            <p className="text-sm text-muted">No emails attempted yet.</p>
+          ) : (
+            <Table head={["When", "To", "Subject", "Status"]}>
+              {deliveries.map((d) => (
+                <tr key={d.id}>
+                  <Td>{formatTime(d.created_at)}</Td>
+                  <Td>{d.recipient_email}</Td>
+                  <Td>{d.subject}</Td>
+                  <Td>
+                    <Badge tone={statusTone[d.status as keyof typeof statusTone] ?? "gray"}>{d.status}</Badge>
+                    {d.error && <span className="block text-xs text-muted">{d.error}</span>}
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
