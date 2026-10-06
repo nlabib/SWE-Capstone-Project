@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ROLE_LABELS, ROLES } from "@/lib/auth/roles";
+import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { listAlertConfigurations, listCenters, listDeadlineTypes, listEvaluationCriteria, listPlanningStatuses, listThemes } from "@/lib/data";
 import { INFORMATION_STATUS_LABELS } from "@/lib/domain";
@@ -15,11 +15,6 @@ import { jobSettings } from "@/lib/jobs/run";
 import { checkSupabase } from "@/lib/supabase/health";
 import { countPendingUsers } from "@/lib/admin/queries";
 
-const ROLE_DETAILS: Record<(typeof ROLES)[number], string> = {
-  admin: "Create and edit records, approve submissions, maintain criteria, statuses and deadlines, configure reports, manage users.",
-  contributor: "Recommend conferences, submit URLs, submit outcome reports and follow-ups.",
-  viewer: "Read-only, for example center directors.",
-};
 
 export const metadata: Metadata = { title: "Admin" };
 
@@ -154,7 +149,7 @@ export default async function AdminPage() {
             {ROLES.map((r) => (
               <li key={r}>
                 <span className="font-medium text-ink">{ROLE_LABELS[r]}</span>
-                <span className="block text-muted">{ROLE_DETAILS[r]}</span>
+                <span className="block text-muted">{ROLE_DESCRIPTIONS[r]}</span>
               </li>
             ))}
           </ul>

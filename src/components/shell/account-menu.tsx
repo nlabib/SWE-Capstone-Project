@@ -6,7 +6,11 @@ import type { CurrentUser } from "@/lib/auth/session";
 
 const SHORT_ROLE: Record<Role, string> = {
   admin: "Administrator",
-  contributor: "Contributor",
+  research_office: "Research office",
+  coordinator: "Coordinator",
+  finance: "Finance",
+  supervisor: "Supervisor",
+  contributor: "Student / faculty",
   viewer: "Read-only",
 };
 
@@ -39,6 +43,10 @@ export function AccountMenu({ user }: { user: CurrentUser }) {
         </span>
       </div>
       <div className="mt-3 flex gap-1">
+        <Link href="/account/profile" className={action}>
+          <Icon name="users" className="h-3.5 w-3.5" />
+          Profile
+        </Link>
         <Link href="/account/password" className={action}>
           <Icon name="key" className="h-3.5 w-3.5" />
           Password

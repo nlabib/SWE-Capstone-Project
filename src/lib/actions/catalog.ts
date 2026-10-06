@@ -5,11 +5,14 @@ import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/session";
 import { Constants } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
-import { all, date, dbMessage, fail, FormError, handle, oneOf, ok, text, url, type FormState } from "@/lib/forms";
+import { all, amount, date, dbMessage, fail, FormError, handle, integer, list, oneOf, ok, text, url, type FormState } from "@/lib/forms";
+import { ELIGIBILITY_LABELS, INDEXING_SERVICES } from "@/lib/domain";
 
 const INFO_STATUSES = Constants.public.Enums.information_status;
 const FORMATS = Constants.public.Enums.conference_format;
 const RELEVANCE = Constants.public.Enums.relevance_level;
+const TIERS = Constants.public.Enums.quality_tier;
+const PUB_TYPES = Constants.public.Enums.publication_type;
 
 function domainOf(website: string | null) {
   if (!website) return null;
@@ -30,6 +33,11 @@ function conferenceFields(form: FormData) {
     audience: text(form, "audience"),
     orientation: text(form, "orientation"),
     notes: text(form, "notes"),
+    keywords: list(form, "keywords"),
+    contact_name: text(form, "contact_name"),
+    contact_email: text(form, "contact_email"),
+    quality_tier: oneOf(form, "quality_tier", TIERS),
+    ranking_source: text(form, "ranking_source"),
     is_recurring: form.get("is_recurring") === "on",
     is_active: form.get("is_active") !== "off",
   };
@@ -152,6 +160,15 @@ function editionFields(form: FormData) {
     edition_url: url(form, "edition_url"),
     information_status: oneOf(form, "information_status", INFO_STATUSES) ?? "not_researched",
     notes: text(form, "notes"),
+    publication_venue: text(form, "publication_venue"),
+    publication_type: oneOf(form, "publication_type", PUB_TYPES),
+    publication_charge: amount(form, "publication_charge"),
+    page_limit: integer(form, "page_limit") || null,
+    page_requirements: text(form, "page_requirements"),
+    indexing: all(form, "indexing").filter((i) => (INDEXING_SERVICES as string[]).includes(i)),
+    indexing_verified: form.get("indexing_verified") === "on",
+    eligibility: all(form, "eligibility").filter((e) => e in ELIGIBILITY_LABELS),
+    support_available: text(form, "support_available") == null ? null : text(form, "support_available") === "yes",
   };
 }
 

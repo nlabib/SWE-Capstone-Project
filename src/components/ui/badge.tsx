@@ -1,4 +1,12 @@
 import {
+  CONFERENCE_STATUS_LABELS,
+  PAPER_STATUS_LABELS,
+  PARTICIPATION_STATUS_LABELS,
+  REIMBURSEMENT_LABELS,
+  type ConferenceStatus,
+  type PaperStatus,
+  type ParticipationStatus,
+  type ReimbursementStatus,
   FOLLOW_UP_LABELS,
   INFORMATION_STATUS_LABELS,
   VERIFICATION_LABELS,
@@ -75,4 +83,56 @@ const followUpTone: Record<FollowUpStatus, Tone> = {
 
 export function FollowUpBadge({ status }: { status: FollowUpStatus }) {
   return <Badge tone={followUpTone[status]}>{FOLLOW_UP_LABELS[status]}</Badge>;
+}
+
+const conferenceTone: Record<ConferenceStatus, Tone> = {
+  proposed: "gray",
+  verified: "blue",
+  approved: "green",
+  completed: "purple",
+  blacklisted: "red",
+};
+
+export function ConferenceStatusBadge({ status }: { status: ConferenceStatus }) {
+  return <Badge tone={conferenceTone[status]}>{CONFERENCE_STATUS_LABELS[status]}</Badge>;
+}
+
+const paperTone: Record<PaperStatus, Tone> = {
+  planned: "gray",
+  submitted: "blue",
+  accepted: "green",
+  rejected: "red",
+  presented: "green",
+  published: "purple",
+  indexed: "purple",
+  withdrawn: "gray",
+};
+
+export function PaperStatusBadge({ status }: { status: PaperStatus }) {
+  return <Badge tone={paperTone[status]}>{PAPER_STATUS_LABELS[status]}</Badge>;
+}
+
+const participationTone: Record<ParticipationStatus, Tone> = {
+  requested: "amber",
+  recommended: "blue",
+  approved: "green",
+  declined: "red",
+  attended: "purple",
+  cancelled: "gray",
+};
+
+export function ParticipationBadge({ status }: { status: ParticipationStatus }) {
+  return <Badge tone={participationTone[status]}>{PARTICIPATION_STATUS_LABELS[status]}</Badge>;
+}
+
+const reimbursementTone: Record<ReimbursementStatus, Tone> = {
+  not_started: "gray",
+  submitted: "amber",
+  approved: "blue",
+  paid: "green",
+  denied: "red",
+};
+
+export function ReimbursementBadge({ status }: { status: ReimbursementStatus }) {
+  return <Badge tone={reimbursementTone[status]}>{REIMBURSEMENT_LABELS[status]}</Badge>;
 }

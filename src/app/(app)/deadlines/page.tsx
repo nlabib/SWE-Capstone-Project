@@ -4,9 +4,11 @@ import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge, VerificationBadge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, EmptyState } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input, Select } from "@/components/ui/form";
+import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
 import { addDeadline } from "@/lib/actions/deadlines";
 import { can } from "@/lib/auth/roles";
@@ -46,7 +48,13 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
     <>
       <PageHeader
         title="Deadlines & alerts"
-        description="Every deadline for every edition, with how long is left. Reminders go out as each one gets close."
+        description="Every deadline for every edition, with how long is left. Reminders go out as each one gets close, and when dates, venue or fees change."
+        actions={
+          <ButtonLink href="/deadlines/calendar?scope=mine">
+            <Icon name="calendar" />
+            My calendar (.ics)
+          </ButtonLink>
+        }
       />
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
@@ -122,7 +130,33 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
             </Disclosure>
           )}
 
-          <Card title="Recent alerts" description="Raised by the daily scan when a deadline enters a reminder window.">
+          <Card title="Add to your calendar" description="Download deadlines and conference dates for Outlook, Google or Apple Calendar.">
+            <ul className="flex flex-wrap gap-2">
+              <li>
+                <ButtonLink href="/deadlines/calendar?scope=mine" size="sm">
+                  <Icon name="download" className="h-3.5 w-3.5" />
+                  Conferences I&apos;m attending
+                </ButtonLink>
+              </li>
+              {centers.map((c) => (
+                <li key={c.id}>
+                  <ButtonLink href={`/deadlines/calendar?scope=${c.code}`} size="sm">
+                    <Icon name="download" className="h-3.5 w-3.5" />
+                    {c.code}
+                  </ButtonLink>
+                </li>
+              ))}
+              <li>
+                <ButtonLink href="/deadlines/calendar?scope=all" size="sm">
+                  <Icon name="download" className="h-3.5 w-3.5" />
+                  Everything
+                </ButtonLink>
+              </li>
+            </ul>
+            <p className="mt-2 text-xs text-muted">Download again after changes; the file is a snapshot.</p>
+          </Card>
+
+          <Card title="Recent alerts" description="Deadline reminders from the daily scan, and changes to dates, venue or fees.">
             {recentAlerts.length === 0 ? (
               <EmptyState icon="inbox" title="No alerts yet" compact />
             ) : (
@@ -133,6 +167,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
                       {a.title}
                     </Link>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+                      {a.kind === "change" && <Badge tone="amber">Changed</Badge>}
                       {a.due_date ? (
                         <>
                           {formatDate(a.due_date)} <DaysLeft days={daysUntil(a.due_date)} /> {a.centers?.code ?? "All centers"}

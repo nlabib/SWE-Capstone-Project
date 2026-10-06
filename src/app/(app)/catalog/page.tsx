@@ -1,44 +1,46 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
-import { Badge, InfoStatusBadge } from "@/components/ui/badge";
+import { Badge, ConferenceStatusBadge, InfoStatusBadge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, EmptyState } from "@/components/ui/card";
-import { Input } from "@/components/ui/form";
+import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { listCenters, listConferences } from "@/lib/data";
+import { listCenters, listSearchableConferences, listThemes } from "@/lib/data";
+import {
+  CONFERENCE_STATUS_LABELS,
+  ELIGIBILITY_LABELS,
+  formatMoney,
+  INDEXING_LABELS,
+  options,
+  PUBLICATION_TYPE_LABELS,
+  QUALITY_TIER_LABELS,
+} from "@/lib/domain";
+import { hasEditionFilters, matchConference, parseSearch } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Catalog" };
-
-function catalogHref(params: { q?: string; center?: string; inactive?: boolean }) {
-  const sp = new URLSearchParams();
-  if (params.q) sp.set("q", params.q);
-  if (params.center) sp.set("center", params.center);
-  if (params.inactive) sp.set("inactive", "1");
-  const s = sp.toString();
-  return s ? `/catalog?${s}` : "/catalog";
-}
 
 export default async function CatalogPage({ searchParams }: PageProps<"/catalog">) {
   const user = await requireUser();
   const params = await searchParams;
-  const center = typeof params.center === "string" && params.center ? params.center : undefined;
-  const q = typeof params.q === "string" ? params.q.trim() : "";
+  const search = parseSearch(params);
   const includeInactive = params.inactive === "1";
 
-  const [conferences, centers] = await Promise.all([
-    listConferences({ q, center, includeInactive }),
+  const [conferences, centers, themes] = await Promise.all([
+    listSearchableConferences(includeInactive),
     listCenters(),
+    listThemes(),
   ]);
-  const filtered = Boolean(q || center || includeInactive);
+  const results = conferences
+    .map((c) => ({ c, ...matchConference(c, search) }))
+    .filter((r) => r.match);
+
+  const advanced = hasEditionFilters(search) || !!(search.theme || search.minTier || search.status || search.includeBlacklisted);
+  const filtered = advanced || !!(search.q || search.center || includeInactive);
   const canEdit = can(user.role, "catalog:edit");
-  const pill = (active: boolean) =>
-    `rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
-      active ? "bg-ink text-white shadow-xs" : "text-zinc-600 hover:bg-zinc-100 hover:text-ink"
-    }`;
 
   return (
     <>
@@ -46,70 +48,105 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
         title="Conference catalog"
         description="Each conference keeps one profile; every year is a separate edition, so history is never overwritten."
         actions={
-          canEdit ? (
-            <ButtonLink href="/catalog/new" variant="gold">
-              <Icon name="plus" />
-              Add conference
+          <>
+            <ButtonLink href="/catalog/match">
+              <Icon name="sparkles" />
+              Match my abstract
             </ButtonLink>
-          ) : can(user.role, "conference:recommend") ? (
-            <ButtonLink href="/discover" variant="gold">
-              <Icon name="plus" />
-              Recommend a conference
-            </ButtonLink>
-          ) : null
+            {canEdit ? (
+              <ButtonLink href="/catalog/new" variant="gold">
+                <Icon name="plus" />
+                Add conference
+              </ButtonLink>
+            ) : can(user.role, "conference:recommend") ? (
+              <ButtonLink href="/discover" variant="gold">
+                <Icon name="plus" />
+                Recommend a conference
+              </ButtonLink>
+            ) : null}
+          </>
         }
       />
 
       <Card>
-        <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <form role="search" className="flex w-full max-w-md gap-2" action="/catalog">
-            {center && <input type="hidden" name="center" value={center} />}
-            {includeInactive && <input type="hidden" name="inactive" value="1" />}
+        <form role="search" action="/catalog" className="mb-4 space-y-3">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative flex-1">
-              <span className="sr-only">Search by name or acronym</span>
+              <span className="sr-only">Search by name, acronym or keyword</span>
               <Icon name="search" className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-zinc-400" />
-              <Input name="q" defaultValue={q} placeholder="Search by name or acronym" className="pl-9" />
+              <Input name="q" defaultValue={search.q ?? ""} placeholder="Search by name, acronym or keyword" className="pl-9" />
             </label>
-            <Button type="submit">
+            <Select
+              name="center"
+              aria-label="Center"
+              defaultValue={search.center ?? ""}
+              placeholder="All centers"
+              options={centers.map((c) => ({ value: c.code, label: c.code }))}
+              className="sm:w-40"
+            />
+            <Button type="submit" variant="primary">
               Search
             </Button>
-          </form>
-
-          <div className="flex flex-wrap items-center gap-3">
-            <nav aria-label="Filter by center" className="flex rounded-lg border border-line bg-zinc-50 p-0.5">
-              <Link href={catalogHref({ q, inactive: includeInactive })} className={pill(!center)} aria-current={!center ? "true" : undefined}>
-                All
-              </Link>
-              {centers.map((c) => (
-                <Link
-                  key={c.id}
-                  href={catalogHref({ q, center: c.code, inactive: includeInactive })}
-                  className={pill(center === c.code)}
-                  aria-current={center === c.code ? "true" : undefined}
-                  title={c.name}
-                >
-                  {c.code}
-                </Link>
-              ))}
-            </nav>
-            <Link
-              href={catalogHref({ q, center, inactive: !includeInactive })}
-              className="flex items-center gap-2 text-sm text-zinc-600 hover:text-ink"
-              role="switch"
-              aria-checked={includeInactive}
-            >
-              <span className={`relative h-5 w-9 rounded-full transition-colors ${includeInactive ? "bg-ink" : "bg-zinc-300"}`}>
-                <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-all ${includeInactive ? "left-4.5" : "left-0.5"}`} />
-              </span>
-              Show inactive
-            </Link>
           </div>
-        </div>
+
+          <details open={advanced} className="group rounded-lg border border-line bg-zinc-50/60">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-sm font-medium text-ink select-none [&::-webkit-details-marker]:hidden">
+              <Icon name="chevronRight" className="h-4 w-4 transition-transform group-open:rotate-90" />
+              More filters
+              <span className="font-normal text-muted">dates, deadlines, location, fees, indexing, ranking, eligibility</span>
+            </summary>
+            <div className="grid gap-4 border-t border-line p-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Field label="Research domain">
+                <Select name="theme" defaultValue={search.theme ?? ""} placeholder="Any" options={themes.map((t) => ({ value: t.id, label: t.name }))} />
+              </Field>
+              <Field label="Submission deadline from">
+                <Input name="deadlineFrom" type="date" defaultValue={search.deadlineFrom ?? ""} />
+              </Field>
+              <Field label="Submission deadline to">
+                <Input name="deadlineTo" type="date" defaultValue={search.deadlineTo ?? ""} />
+              </Field>
+              <Field label="Country or city">
+                <Input name="location" defaultValue={search.location ?? ""} placeholder="e.g. Canada" />
+              </Field>
+              <Field label="Conference from">
+                <Input name="dateFrom" type="date" defaultValue={search.dateFrom ?? ""} />
+              </Field>
+              <Field label="Conference to">
+                <Input name="dateTo" type="date" defaultValue={search.dateTo ?? ""} />
+              </Field>
+              <Field label="Max registration fee (USD)">
+                <Input name="maxFee" type="number" min={0} step={1} defaultValue={search.maxFee ?? ""} />
+              </Field>
+              <Field label="Indexing">
+                <Select name="indexing" defaultValue={search.indexing ?? ""} placeholder="Any" options={options(INDEXING_LABELS)} />
+              </Field>
+              <Field label="Quality tier (at least)">
+                <Select name="tier" defaultValue={search.minTier ?? ""} placeholder="Any" options={options(QUALITY_TIER_LABELS)} />
+              </Field>
+              <Field label="Eligible">
+                <Select name="eligibility" defaultValue={search.eligibility ?? ""} placeholder="Anyone" options={options(ELIGIBILITY_LABELS)} />
+              </Field>
+              <Field label="Publication type">
+                <Select name="pubType" defaultValue={search.publicationType ?? ""} placeholder="Any" options={options(PUBLICATION_TYPE_LABELS)} />
+              </Field>
+              <Field label="Conference status">
+                <Select name="status" defaultValue={search.status ?? ""} placeholder="Any except blacklisted" options={options(CONFERENCE_STATUS_LABELS)} />
+              </Field>
+              <div className="flex flex-col gap-2 sm:col-span-2 lg:col-span-4 lg:flex-row lg:gap-6">
+                <Checkbox name="online" value="1" defaultChecked={search.onlineOnly} label="Online or hybrid only" />
+                <Checkbox name="funded" value="1" defaultChecked={search.fundedOnly} label="Funding or support available" />
+                <Checkbox name="blacklisted" value="1" defaultChecked={search.includeBlacklisted} label="Include blacklisted" />
+                <Checkbox name="inactive" value="1" defaultChecked={includeInactive} label="Include inactive" />
+              </div>
+            </div>
+          </details>
+        </form>
 
         <div className="mb-2 flex items-center justify-between gap-2 text-sm text-muted">
           <span>
-            {conferences.length} conference{conferences.length === 1 ? "" : "s"}
+            {results.length} conference{results.length === 1 ? "" : "s"}
             {filtered && " match"}
+            {hasEditionFilters(search) && " (showing the edition that matched)"}
           </span>
           {filtered && (
             <Link href="/catalog" className="flex items-center gap-1 font-medium text-blue-700 hover:underline">
@@ -119,10 +156,10 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
           )}
         </div>
 
-        {conferences.length === 0 ? (
+        {results.length === 0 ? (
           filtered ? (
             <EmptyState icon="search" title="No conferences match these filters" action={<ButtonLink href="/catalog">Clear filters</ButtonLink>}>
-              Try a shorter search, or another center.
+              Try fewer filters, or a shorter search.
             </EmptyState>
           ) : (
             <EmptyState
@@ -141,14 +178,16 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
             </EmptyState>
           )
         ) : (
-          <Table head={["Conference", "Centers", "Themes", "Latest edition", "Editions", "Status"]} minWidth={760}>
-            {conferences.map((c) => (
+          <Table head={["Conference", "Centers", "Themes", "Edition", "Fee from", "Indexing", "Status"]} minWidth={900}>
+            {results.map(({ c, edition }) => (
               <tr key={c.id}>
                 <Td>
                   <Link href={`/catalog/${c.id}`} className="font-medium text-blue-700 hover:underline">
                     {c.name}
                   </Link>
-                  {c.acronym && <span className="block text-xs text-muted">{c.acronym}</span>}
+                  <span className="block text-xs text-muted">
+                    {[c.acronym, c.qualityTier && QUALITY_TIER_LABELS[c.qualityTier]].filter(Boolean).join(" · ")}
+                  </span>
                 </Td>
                 <Td>
                   <div className="flex flex-wrap gap-1">
@@ -176,17 +215,37 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
                   </div>
                 </Td>
                 <Td>
-                  {c.latestEdition ? (
+                  {edition ? (
                     <span className="flex flex-col items-start gap-1">
-                      <span className="font-medium">{c.latestEdition.year}</span>
-                      <InfoStatusBadge status={c.latestEdition.information_status} />
+                      <span className="font-medium">
+                        {edition.year}
+                        {(edition.city || edition.country) && (
+                          <span className="font-normal text-muted"> · {[edition.city, edition.country].filter(Boolean).join(", ")}</span>
+                        )}
+                      </span>
+                      <InfoStatusBadge status={edition.informationStatus} />
                     </span>
                   ) : (
                     <span className="text-muted">None yet</span>
                   )}
                 </Td>
-                <Td>{c.editionCount}</Td>
-                <Td>{c.isActive ? <Badge tone="green">Active</Badge> : <Badge>Inactive</Badge>}</Td>
+                <Td className="tabular-nums">{edition ? formatMoney(edition.minFee) : "—"}</Td>
+                <Td>
+                  {edition && edition.indexing.length > 0 ? (
+                    <span className="text-xs">
+                      {edition.indexing.map((i) => INDEXING_LABELS[i as keyof typeof INDEXING_LABELS] ?? i).join(", ")}
+                      {!edition.indexingVerified && <span className="block text-amber-700">Not verified</span>}
+                    </span>
+                  ) : (
+                    <span className="text-muted">—</span>
+                  )}
+                </Td>
+                <Td>
+                  <span className="flex flex-col items-start gap-1">
+                    <ConferenceStatusBadge status={c.status} />
+                    {!c.isActive && <Badge>Inactive</Badge>}
+                  </span>
+                </Td>
               </tr>
             ))}
           </Table>

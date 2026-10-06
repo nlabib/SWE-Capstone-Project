@@ -135,7 +135,7 @@ export async function getConference(id: string) {
     query((s) =>
       s
         .from("deadlines")
-        .select("id, edition_id, due_date, verification_status, deadline_types(label), centers(code)")
+        .select("id, edition_id, due_date, deadline_type, verification_status, deadline_types(label), centers(code)")
         .in("edition_id", ids)
         .order("due_date"),
     ),
@@ -216,7 +216,7 @@ export async function listPlanningRecords() {
     s
       .from("planning_records")
       .select(
-        `id, registration_cost, airfare_mileage_cost, lodging_cost, other_cost, estimated_total, expected_attendees, funding_source, budget_period, planning_statuses(code, label), centers(code), ${EDITION_JOIN}`,
+        `id, registration_cost, airfare_mileage_cost, lodging_cost, other_cost, visa_cost, local_transport_cost, publication_cost, discount_amount, discount_note, funding_amount, gross_total, estimated_total, estimated_total_usd, actual_total, actual_total_usd, currency, exchange_rate, reimbursement_status, expected_attendees, funding_source, funding_sources(name), budget_period, planning_statuses(code, label), centers(code), ${EDITION_JOIN}`,
       )
       .is("conference_editions.deleted_at", null),
   );
@@ -230,9 +230,21 @@ export async function listPlanningRecords() {
       travel: p.airfare_mileage_cost,
       lodging: p.lodging_cost,
       other: p.other_cost,
+      visa: p.visa_cost,
+      localTransport: p.local_transport_cost,
+      publication: p.publication_cost,
+      discount: p.discount_amount,
+      discountNote: p.discount_note,
+      funding: p.funding_amount,
+      gross: p.gross_total,
       total: p.estimated_total,
+      totalUsd: p.estimated_total_usd,
+      actual: p.actual_total,
+      actualUsd: p.actual_total_usd,
+      currency: p.currency,
+      reimbursement: p.reimbursement_status,
       attendees: p.expected_attendees,
-      fundingSource: p.funding_source,
+      fundingSource: p.funding_sources?.name ?? p.funding_source,
       period: p.budget_period,
       conferenceId: p.conference_editions.conferences.id,
       year: p.conference_editions.year,
@@ -469,4 +481,387 @@ export async function listEditionExportRows() {
       nextDeadline: next ? `${next.deadline_types?.label ?? "Deadline"} ${next.due_date}` : null,
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// SDS v3: sponsor business justification (search, quality, papers,
+// participation, joint planning, budget, metrics, calendar)
+// ---------------------------------------------------------------------------
+
+/** Lowest USD fee for an edition, falling back to its registration cost. */
+function minFeeUsd(fees: { amount: number; currency: string }[], registration: number | null) {
+  const usd = fees.filter((f) => f.currency === "USD").map((f) => f.amount);
+  return usd.length ? Math.min(...usd) : registration;
+}
+
+/** Every conference with what the advanced search filters on (FR-27). */
+export async function listSearchableConferences(includeInactive = false) {
+  const rows = await query((s) => {
+    let q = s
+      .from("conferences")
+      .select(
+        "id, name, acronym, description, keywords, status, quality_tier, is_active, conference_themes(theme_id, themes(name)), conference_center_interests(centers(code)), conference_editions(id, year, start_date, end_date, city, country, format, indexing, indexing_verified, publication_type, eligibility, support_available, registration_cost, information_status, deleted_at, edition_fees(amount, currency), deadlines(due_date, deadline_type))",
+      )
+      .is("deleted_at", null)
+      .order("name");
+    if (!includeInactive) q = q.eq("is_active", true);
+    return q;
+  });
+  return rows.map((c) => ({
+    id: c.id,
+    name: c.name,
+    acronym: c.acronym,
+    description: c.description,
+    keywords: c.keywords,
+    status: c.status,
+    qualityTier: c.quality_tier,
+    isActive: c.is_active,
+    themeIds: c.conference_themes.map((t) => t.theme_id),
+    themes: c.conference_themes.map((t) => t.themes?.name).filter((n): n is string => !!n),
+    centers: codes(c.conference_center_interests),
+    editions: c.conference_editions
+      .filter((e) => e.deleted_at == null)
+      .map((e) => ({
+        id: e.id,
+        year: e.year,
+        startDate: e.start_date,
+        endDate: e.end_date,
+        city: e.city,
+        country: e.country,
+        format: e.format,
+        indexing: e.indexing,
+        indexingVerified: e.indexing_verified,
+        publicationType: e.publication_type,
+        eligibility: e.eligibility,
+        supportAvailable: e.support_available,
+        minFee: minFeeUsd(e.edition_fees, e.registration_cost),
+        informationStatus: e.information_status,
+        deadlines: e.deadlines.map((d) => ({ type: d.deadline_type, date: d.due_date })),
+      })),
+  }));
+}
+
+/** v3 extras for the conference page: fees, quality check, papers, people going. */
+export async function getConferenceExtras(conferenceId: string, editionIds: string[]) {
+  const [check, fees, papers, participation, activities] = await Promise.all([
+    query((s) =>
+      s
+        .from("conference_quality_checks")
+        .select("*, profiles:reviewed_by(full_name, email)")
+        .eq("conference_id", conferenceId)
+        .maybeSingle(),
+    ),
+    editionIds.length
+      ? query((s) =>
+          s
+            .from("edition_fees")
+            .select("id, edition_id, category, is_early_bird, amount, currency, notes")
+            .in("edition_id", editionIds)
+            .order("category"),
+        )
+      : Promise.resolve([]),
+    editionIds.length
+      ? query((s) =>
+          s
+            .from("papers")
+            .select("id, edition_id, title, status, authors, paper_centers(centers(code))")
+            .in("edition_id", editionIds)
+            .order("created_at"),
+        )
+      : Promise.resolve([]),
+    editionIds.length
+      ? query((s) =>
+          s
+            .from("participation_requests")
+            .select(
+              "id, edition_id, person_id, status, member_type, event_role, shares_travel, shares_lodging, centers(code), profiles:person_id(full_name, email)",
+            )
+            .in("edition_id", editionIds),
+        )
+      : Promise.resolve([]),
+    editionIds.length
+      ? query((s) =>
+          s.from("joint_activities").select("id, edition_id, kind, title, status").in("edition_id", editionIds),
+        )
+      : Promise.resolve([]),
+  ]);
+  return { check, fees, papers, participation, activities };
+}
+
+export const listProfilesForPicking = cache(() =>
+  query((s) =>
+    s
+      .from("profiles")
+      .select("id, full_name, email, role, member_type, research_interests, centers(code)")
+      .eq("is_active", true)
+      .order("full_name"),
+  ),
+);
+
+export function personName(p: { full_name: string | null; email: string | null } | null) {
+  return p?.full_name || p?.email || "Unknown person";
+}
+
+export async function listPapers() {
+  const rows = await query((s) =>
+    s
+      .from("papers")
+      .select(
+        `id, title, abstract, authors, status, submitted_on, decision_on, presented_on, published_on, indexed_on, indexed_in, lead_author_id, created_by, theme_id, themes(name), paper_centers(center_id, centers(code)), profiles:lead_author_id(full_name, email), ${EDITION_JOIN}`,
+      )
+      .is("conference_editions.deleted_at", null)
+      .order("created_at", { ascending: false }),
+  );
+  return rows.map((p) => ({
+    id: p.id,
+    title: p.title,
+    authors: p.authors,
+    status: p.status,
+    milestones: {
+      submitted: p.submitted_on,
+      decision: p.decision_on,
+      presented: p.presented_on,
+      published: p.published_on,
+      indexed: p.indexed_on,
+    },
+    indexedIn: p.indexed_in,
+    area: p.themes?.name ?? null,
+    centers: codes(p.paper_centers),
+    leadAuthor: p.profiles ? personName(p.profiles) : null,
+    editorIds: [p.lead_author_id, p.created_by].filter((id) => id != null),
+    conferenceId: p.conference_editions.conferences.id,
+    year: p.conference_editions.year,
+    edition: editionName(p.conference_editions.conferences, p.conference_editions.year),
+  }));
+}
+
+export async function listParticipationRequests() {
+  const rows = await query((s) =>
+    s
+      .from("participation_requests")
+      .select(
+        `id, edition_id, person_id, supervisor_id, status, member_type, event_role, shares_travel, shares_lodging, estimated_cost, notes, supervisor_note, decision_note, created_at, centers(code), papers(title), person:profiles!participation_requests_person_id_fkey(full_name, email), supervisor:profiles!participation_requests_supervisor_id_fkey(full_name, email), conference_editions!inner(year, start_date, deleted_at, conferences!inner(id, name, acronym))`,
+      )
+      .is("conference_editions.deleted_at", null)
+      .order("created_at", { ascending: false }),
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    editionId: r.edition_id,
+    personId: r.person_id,
+    supervisorId: r.supervisor_id,
+    person: personName(r.person),
+    supervisor: r.supervisor ? personName(r.supervisor) : null,
+    status: r.status,
+    memberType: r.member_type,
+    eventRole: r.event_role,
+    center: r.centers?.code ?? "—",
+    paper: r.papers?.title ?? null,
+    sharesTravel: r.shares_travel,
+    sharesLodging: r.shares_lodging,
+    estimatedCost: r.estimated_cost,
+    notes: r.notes,
+    supervisorNote: r.supervisor_note,
+    decisionNote: r.decision_note,
+    conferenceId: r.conference_editions.conferences.id,
+    startDate: r.conference_editions.start_date,
+    year: r.conference_editions.year,
+    edition: editionName(r.conference_editions.conferences, r.conference_editions.year),
+  }));
+}
+
+export async function listJointActivities() {
+  const rows = await query((s) =>
+    s
+      .from("joint_activities")
+      .select(
+        "id, kind, title, status, notes, created_at, joint_activity_centers(centers(code)), conference_editions(year, conferences(id, name, acronym))",
+      )
+      .order("created_at", { ascending: false }),
+  );
+  return rows.map((a) => ({
+    id: a.id,
+    kind: a.kind,
+    title: a.title,
+    status: a.status,
+    notes: a.notes,
+    centers: codes(a.joint_activity_centers),
+    conferenceId: a.conference_editions?.conferences?.id ?? null,
+    year: a.conference_editions?.year ?? null,
+    edition: a.conference_editions ? editionName(a.conference_editions.conferences, a.conference_editions.year) : null,
+  }));
+}
+
+export const listFundingSources = cache(() =>
+  query((s) =>
+    s
+      .from("funding_sources")
+      .select("id, name, kind, period, limit_amount, is_active, notes, centers(code)")
+      .order("is_active", { ascending: false })
+      .order("name"),
+  ),
+);
+
+/** Calendar entries: deadlines and conference dates (FR-29). */
+export async function listCalendarEntries() {
+  const [deadlines, editions, mine] = await Promise.all([
+    query((s) =>
+      s
+        .from("deadlines")
+        .select(`id, edition_id, due_date, deadline_types(label), centers(code), ${EDITION_JOIN}`)
+        .is("conference_editions.deleted_at", null),
+    ),
+    query((s) =>
+      s
+        .from("conference_editions")
+        .select("id, year, start_date, end_date, city, country, edition_url, conferences!inner(id, name, acronym, deleted_at, conference_center_interests(centers(code)))")
+        .is("deleted_at", null)
+        .is("conferences.deleted_at", null)
+        .not("start_date", "is", null),
+    ),
+    query((s) => s.from("participation_requests").select("edition_id, person_id, status")),
+  ]);
+  return { deadlines, editions, participation: mine };
+}
+
+/** Everything the metrics dashboard needs, shaped for computeMetrics (FR-40). */
+export async function loadMetricsInput() {
+  const [editions, deadlines, papers, planning, funding, participation, activities, outcomes] = await Promise.all([
+    query((s) =>
+      s
+        .from("conference_editions")
+        .select("id, year, start_date, conferences!inner(name, acronym, status, deleted_at, conference_center_interests(centers(code)))")
+        .is("deleted_at", null)
+        .is("conferences.deleted_at", null),
+    ),
+    query((s) =>
+      s
+        .from("deadlines")
+        .select("due_date, centers(code), conference_editions!inner(deleted_at, conferences!inner(conference_center_interests(centers(code))))")
+        .is("conference_editions.deleted_at", null)
+        .gte("due_date", todayIso()),
+    ),
+    query((s) =>
+      s.from("papers").select("id, edition_id, status, submitted_on, themes(name), paper_centers(centers(code)), conference_editions!inner(year)"),
+    ),
+    query((s) =>
+      s
+        .from("planning_records")
+        .select("edition_id, estimated_total_usd, actual_total_usd, funding_source_id, planning_statuses(code), centers(code), conference_editions!inner(year, deleted_at)")
+        .is("conference_editions.deleted_at", null),
+    ),
+    query((s) => s.from("funding_sources").select("id, name, limit_amount").eq("is_active", true).order("name")),
+    query((s) =>
+      s.from("participation_requests").select("person_id, edition_id, member_type, status, centers(code), conference_editions!inner(year)"),
+    ),
+    query((s) =>
+      s.from("joint_activities").select("edition_id, status, joint_activity_centers(centers(code)), conference_editions(year)"),
+    ),
+    query((s) =>
+      s
+        .from("outcome_reports")
+        .select("edition_id, research_leads, partnership_opportunities, student_opportunities, centers(code), conference_editions!inner(year)"),
+    ),
+  ]);
+  const has = (v: string | null) => !!v?.trim();
+  return {
+    editions: editions.map((e) => ({
+      id: e.id,
+      label: editionName(e.conferences, e.year),
+      year: e.year,
+      startDate: e.start_date,
+      blacklisted: e.conferences.status === "blacklisted",
+      centers: codes(e.conferences.conference_center_interests),
+    })),
+    deadlines: deadlines.map((d) => ({
+      dueDate: d.due_date,
+      centers: d.centers ? [d.centers.code] : codes(d.conference_editions.conferences.conference_center_interests),
+    })),
+    papers: papers.map((p) => ({
+      id: p.id,
+      editionId: p.edition_id,
+      year: p.conference_editions.year,
+      status: p.status,
+      submittedOn: p.submitted_on,
+      area: p.themes?.name ?? null,
+      centers: codes(p.paper_centers),
+    })),
+    planning: planning.map((p) => ({
+      editionId: p.edition_id,
+      year: p.conference_editions.year,
+      center: p.centers?.code ?? "—",
+      statusCode: p.planning_statuses?.code ?? "",
+      estimatedUsd: p.estimated_total_usd,
+      actualUsd: p.actual_total_usd,
+      fundingSourceId: p.funding_source_id,
+    })),
+    fundingSources: funding.map((f) => ({ id: f.id, name: f.name, limit: f.limit_amount })),
+    participation: participation.map((p) => ({
+      personId: p.person_id,
+      editionId: p.edition_id,
+      year: p.conference_editions.year,
+      center: p.centers?.code ?? "—",
+      memberType: p.member_type,
+      status: p.status,
+    })),
+    jointActivities: activities.map((a) => ({
+      editionId: a.edition_id,
+      year: a.conference_editions?.year ?? null,
+      status: a.status,
+      centers: codes(a.joint_activity_centers),
+    })),
+    outcomes: outcomes.map((o) => ({
+      editionId: o.edition_id,
+      year: o.conference_editions.year,
+      center: o.centers?.code ?? null,
+      researchLeads: has(o.research_leads),
+      partnerships: has(o.partnership_opportunities),
+      studentOpportunities: has(o.student_opportunities),
+    })),
+  };
+}
+
+/** Editions with requirements and best-known cost, for the cost comparison (FR-35). */
+export async function listCostOptions() {
+  const rows = await query((s) =>
+    s
+      .from("conference_editions")
+      .select(
+        "id, year, start_date, indexing, indexing_verified, eligibility, estimated_total_cost, registration_cost, edition_fees(amount, currency), planning_records(estimated_total_usd), conferences!inner(id, name, acronym, status, quality_tier, deleted_at, conference_themes(theme_id))",
+      )
+      .is("deleted_at", null)
+      .is("conferences.deleted_at", null),
+  );
+  return rows.map((e) => {
+    const planned = e.planning_records.map((p) => p.estimated_total_usd).filter((v): v is number => v != null && v > 0);
+    const fee = minFeeUsd(e.edition_fees, e.registration_cost);
+    const [costUsd, costSource] =
+      planned.length > 0
+        ? [Math.min(...planned), "planning" as const]
+        : e.estimated_total_cost != null
+          ? [e.estimated_total_cost, "edition" as const]
+          : fee != null
+            ? [fee, "fee" as const]
+            : [null, null];
+    return {
+      editionId: e.id,
+      conferenceId: e.conferences.id,
+      label: editionName(e.conferences, e.year),
+      startDate: e.start_date,
+      blacklisted: e.conferences.status === "blacklisted",
+      themeIds: e.conferences.conference_themes.map((t) => t.theme_id),
+      qualityTier: e.conferences.quality_tier,
+      indexing: e.indexing,
+      indexingVerified: e.indexing_verified,
+      eligibility: e.eligibility,
+      costUsd,
+      costSource,
+    };
+  });
+}
+
+export async function getMyProfile(userId: string) {
+  return query((s) =>
+    s.from("profiles").select("full_name, member_type, research_interests, centers(code)").eq("id", userId).maybeSingle(),
+  );
 }
