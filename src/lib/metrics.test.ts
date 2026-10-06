@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { computeMetrics, type MetricsInput } from "./metrics.ts";
+import { computeMetrics, metricRows, type MetricsInput } from "./metrics.ts";
 
 const today = new Date("2026-10-06T12:00:00Z");
 
@@ -74,4 +74,14 @@ test("center filter and empty data", () => {
   const empty = computeMetrics({ ...input, papers: [], planning: [] }, { today });
   assert.equal(empty.expenditure, null);
   assert.equal(empty.costPerAcceptedPaper, null);
+});
+test("metricRows shows 'No data yet' instead of zero cost", () => {
+  const m = computeMetrics(
+    { editions: [], deadlines: [], papers: [], planning: [], fundingSources: [], participation: [], jointActivities: [], outcomes: [] },
+    { today: new Date("2026-10-06") },
+  );
+  const rows = metricRows(m);
+  assert.equal(rows.find((r) => r.label === "Cost per accepted paper")?.value, "No data yet");
+  assert.equal(rows.find((r) => r.label === "Papers submitted")?.value, "0");
+  assert.ok(rows.some((r) => r.group === "Joint planning"));
 });

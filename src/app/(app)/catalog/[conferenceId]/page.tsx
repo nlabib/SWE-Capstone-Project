@@ -1,8 +1,16 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { EditionForm } from "@/components/catalog/edition-form";
+import {
+  EditionPublication,
+  FeeTable,
+  QualityChecklist,
+  WarningList,
+  WhoIsGoing,
+  type EditionPerson,
+} from "@/components/catalog/sponsor-panels";
 import { PageHeader } from "@/components/shell/page-header";
-import { Badge, FollowUpBadge, InfoStatusBadge, PlanningStatusBadge, VerificationBadge } from "@/components/ui/badge";
+import { Badge, ConferenceStatusBadge, FollowUpBadge, InfoStatusBadge, PlanningStatusBadge, VerificationBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardLink, EmptyState, Notice } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -11,8 +19,17 @@ import { Table, Td } from "@/components/ui/table";
 import { createEdition } from "@/lib/actions/catalog";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { getConference } from "@/lib/data";
-import { ATTEND_AGAIN_LABELS, formatDate, formatMoney, FORMAT_LABELS, RELEVANCE_LABELS } from "@/lib/domain";
+import { getConference, getConferenceExtras, personName } from "@/lib/data";
+import {
+  ATTEND_AGAIN_LABELS,
+  formatDate,
+  formatMoney,
+  FORMAT_LABELS,
+  QUALITY_TIER_LABELS,
+  RELEVANCE_LABELS,
+} from "@/lib/domain";
+import { jointPlans, type Participant } from "@/lib/joint";
+import { qualityWarnings } from "@/lib/quality";
 
 function Detail({ label, value }: { label: string; value: ReactNode }) {
   return (
@@ -42,6 +59,46 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
   const { conference: c, editions, deadlines, planning, outcomes } = data;
   const canEdit = can(user.role, "catalog:edit");
   const yearOf = new Map(editions.map((e) => [e.id, e.year]));
+  const extras = await getConferenceExtras(
+    c.id,
+    editions.map((e) => e.id),
+  );
+
+  // Quality warnings look at the latest edition and the latest outcome report.
+  const latest = editions[0];
+  const latestOutcome = [...outcomes].sort((a, b) => (yearOf.get(b.edition_id) ?? 0) - (yearOf.get(a.edition_id) ?? 0))[0];
+  const warnings = qualityWarnings({
+    status: c.status,
+    organizer: c.organizer,
+    checks: extras.check,
+    edition: latest && {
+      indexing: latest.indexing,
+      indexingVerified: latest.indexing_verified,
+      publicationCharge: latest.publication_charge,
+      scheduleChangeCount: latest.schedule_change_count,
+      deadlines: Object.fromEntries(
+        deadlines.filter((d) => d.edition_id === latest.id).map((d) => [d.deadline_type, d.due_date]),
+      ),
+    },
+    latestAttendAgain: latestOutcome?.attend_again ?? null,
+  });
+  const reviewer = extras.check?.profiles ? personName(extras.check.profiles) : null;
+
+  const people: (EditionPerson & Participant)[] =
+    extras.participation.map((p) => ({
+      id: p.id,
+      editionId: p.edition_id,
+      personId: p.person_id,
+      name: personName(p.profiles),
+      center: p.centers?.code ?? "—",
+      status: p.status,
+      memberType: p.member_type,
+      eventRole: p.event_role,
+      sharesTravel: p.shares_travel,
+      sharesLodging: p.shares_lodging,
+    }));
+  const plans = new Map(jointPlans(people).map((j) => [j.editionId, j]));
+  const canRequest = can(user.role, "participation:request");
 
   return (
     <>
@@ -52,6 +109,8 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           <span className="flex flex-wrap items-center gap-2">
             {c.acronym && <span className="font-medium text-ink">{c.acronym}</span>}
             {c.organizer && <span>by {c.organizer}</span>}
+            <ConferenceStatusBadge status={c.status} />
+            {c.quality_tier && <Badge tone="blue">{QUALITY_TIER_LABELS[c.quality_tier]}</Badge>}
             {!c.is_active && <Badge>Inactive</Badge>}
           </span>
         }
@@ -83,6 +142,37 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
             <Detail label="Audience" value={c.audience} />
             <Detail label="Orientation" value={c.orientation} />
             <Detail
+              label="Ranking"
+              value={c.quality_tier && `${QUALITY_TIER_LABELS[c.quality_tier]}${c.ranking_source ? ` (${c.ranking_source})` : ""}`}
+            />
+            <Detail
+              label="Contact"
+              value={
+                (c.contact_name || c.contact_email) && (
+                  <>
+                    {c.contact_name}
+                    {c.contact_email && (
+                      <a href={`mailto:${c.contact_email}`} className="block text-blue-700 hover:underline">
+                        {c.contact_email}
+                      </a>
+                    )}
+                  </>
+                )
+              }
+            />
+            <Detail
+              label="Keywords"
+              value={
+                c.keywords.length > 0 && (
+                  <span className="flex flex-wrap gap-1">
+                    {c.keywords.map((k) => (
+                      <Badge key={k}>{k}</Badge>
+                    ))}
+                  </span>
+                )
+              }
+            />
+            <Detail
               label="Themes"
               value={
                 c.conference_themes.length > 0 && (
@@ -111,6 +201,22 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           </dl>
           {c.description && <p className="mt-4 text-sm text-muted">{c.description}</p>}
           {c.notes && <p className="mt-2 text-sm text-muted">Notes: {c.notes}</p>}
+        </Card>
+
+        <Card
+          title="Quality and verification"
+          description="Warnings are automatic. The research office records the verification checklist."
+          className="xl:col-span-2"
+        >
+          <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
+            <WarningList warnings={warnings} />
+            <QualityChecklist
+              conferenceId={c.id}
+              status={c.status}
+              check={extras.check && { ...extras.check, reviewer }}
+              canVerify={can(user.role, "quality:verify")}
+            />
+          </div>
         </Card>
 
         <Card
@@ -154,7 +260,28 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
                     <Detail label="Format" value={e.format && FORMAT_LABELS[e.format]} />
                     <Detail label="Edition website" value={<ExternalLink href={e.edition_url} />} />
                     <Detail label="Last verified" value={e.last_verified_at && formatDate(e.last_verified_at)} />
+                    {e.schedule_change_count > 0 && (
+                      <Detail label="Schedule changes" value={`${e.schedule_change_count} since first recorded`} />
+                    )}
                   </dl>
+                  <div className="mt-3 space-y-3 border-t border-line pt-3">
+                    <EditionPublication e={e} />
+                    <FeeTable editionId={e.id} fees={extras.fees.filter((f) => f.edition_id === e.id)} canEdit={canEdit} />
+                    <WhoIsGoing
+                      editionId={e.id}
+                      people={people.filter((p) => p.editionId === e.id)}
+                      suggestions={plans.get(e.id)?.suggestions ?? []}
+                      papers={extras.papers
+                        .filter((p) => p.edition_id === e.id)
+                        .map((p) => ({
+                          id: p.id,
+                          title: p.title,
+                          status: p.status,
+                          centers: p.paper_centers.map((x) => x.centers?.code).filter((x): x is string => !!x),
+                        }))}
+                      canRequest={canRequest}
+                    />
+                  </div>
                   {e.source_evidence.length > 0 && (
                     <div className="mt-3 border-t border-line pt-3">
                       <p className="text-xs text-muted">Sources</p>

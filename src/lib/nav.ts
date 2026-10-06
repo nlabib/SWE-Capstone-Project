@@ -20,10 +20,14 @@ export const workspaceNav: NavItem[] = [
     count: "review",
   },
   { href: "/catalog", label: "Catalog", icon: "catalog", description: "Every conference and its yearly editions." },
-  { href: "/plan", label: "Evaluate & Plan", icon: "plan", description: "Rate editions per center and estimate budgets." },
-  { href: "/deadlines", label: "Deadlines", icon: "clock", description: "Upcoming deadlines and reminder windows." },
+  { href: "/plan", label: "Evaluate & Plan", icon: "plan", description: "Rate editions, estimate costs and compare options." },
+  { href: "/participation", label: "Participation", icon: "flag", description: "Ask to attend, recommend and approve." },
+  { href: "/papers", label: "Papers", icon: "file", description: "Papers from submission to indexed publication." },
+  { href: "/joint", label: "Joint planning", icon: "users", description: "Where CAC and CDSA can travel, write and present together." },
+  { href: "/deadlines", label: "Deadlines", icon: "clock", description: "Upcoming deadlines, alerts and calendar downloads." },
   { href: "/reports", label: "Reports", icon: "mail", description: "Director emails and CSV export." },
   { href: "/outcomes", label: "Outcomes", icon: "history", description: "What happened after attending, and follow-ups." },
+  { href: "/metrics", label: "Metrics", icon: "list", description: "Functionality, tracking and joint planning measures." },
 ];
 
 export const configurationNav: NavItem[] = [

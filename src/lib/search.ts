@@ -128,7 +128,10 @@ export function editionMatches(e: SearchEdition, s: CatalogSearch): boolean {
  * Whether a conference passes the search, and which edition matched the
  * edition-level filters (the latest matching one).
  */
-export function matchConference(c: SearchConference, s: CatalogSearch): { match: boolean; edition: SearchEdition | null } {
+export function matchConference<E extends SearchEdition>(
+  c: SearchConference & { editions: E[] },
+  s: CatalogSearch,
+): { match: boolean; edition: E | null } {
   const no = { match: false, edition: null };
   if (c.status === "blacklisted" && !s.includeBlacklisted && s.status !== "blacklisted") return no;
   if (s.status && c.status !== s.status) return no;

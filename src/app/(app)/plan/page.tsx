@@ -1,37 +1,89 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
-import { PlanningStatusBadge } from "@/components/ui/badge";
+import { Badge, PlanningStatusBadge, ReimbursementBadge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
 import { Card, EmptyState, Notice } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
-import { Field, FormSection, Input, Select, Textarea } from "@/components/ui/form";
+import { Button } from "@/components/ui/button";
+import { Checkbox, Field, FormSection, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
-import { saveEvaluation, savePlanningRecord } from "@/lib/actions/planning";
+import { saveEvaluation, saveFundingSource, savePlanningRecord } from "@/lib/actions/planning";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { listCenters, listEditionOptions, listEvaluationCriteria, listPlanningRecords, listPlanningStatuses } from "@/lib/data";
-import { formatMoney, RATING_LABELS, RATINGS } from "@/lib/domain";
+import { compareCosts, type Requirements } from "@/lib/costs";
+import {
+  listCenters,
+  listCostOptions,
+  listEditionOptions,
+  listEvaluationCriteria,
+  listFundingSources,
+  listPlanningRecords,
+  listPlanningStatuses,
+  listThemes,
+} from "@/lib/data";
+import {
+  ELIGIBILITY_LABELS,
+  formatDate,
+  formatMoney,
+  FUNDING_KIND_LABELS,
+  INDEXING_LABELS,
+  options,
+  QUALITY_TIER_LABELS,
+  RATING_LABELS,
+  RATINGS,
+  REIMBURSEMENT_LABELS,
+  todayIso,
+  type Eligibility,
+  type IndexingService,
+  type QualityTier,
+} from "@/lib/domain";
+import { spend } from "@/lib/metrics";
 
 export const metadata: Metadata = { title: "Evaluate & plan" };
 
-export default async function PlanPage() {
+const money = (min = 0) => ({ type: "number", min, step: "0.01", inputMode: "decimal" as const, placeholder: "0.00" });
+
+function param(v: string | string[] | undefined) {
+  const s = Array.isArray(v) ? v[0] : v;
+  return s?.trim() || undefined;
+}
+
+export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
+  await connection(); // the cost comparison only looks at editions from today on
   const user = await requireUser();
+  const params = await searchParams;
   const canEdit = can(user.role, "planning:edit");
-  const [records, editions, centers, statuses, criteria] = await Promise.all([
+  const canFund = can(user.role, "funding:manage");
+  const canEvaluate = can(user.role, "evaluation:edit");
+  const [records, editions, centers, statuses, criteria, funding, costOptions, themes] = await Promise.all([
     listPlanningRecords(),
     listEditionOptions(),
     listCenters(),
     listPlanningStatuses(),
     listEvaluationCriteria(),
+    listFundingSources(),
+    listCostOptions(),
+    listThemes(),
   ]);
+  const requirements: Requirements = {
+    theme: param(params.theme),
+    minTier: param(params.tier) as QualityTier | undefined,
+    indexing: param(params.indexing) as IndexingService | undefined,
+    verifiedIndexingOnly: param(params.verified) === "1",
+    eligibility: param(params.eligibility) as Eligibility | undefined,
+    from: todayIso(),
+  };
+  const comparing = !!(requirements.theme || requirements.minTier || requirements.indexing || requirements.eligibility || requirements.verifiedIndexingOnly);
+  const comparison = compareCosts(costOptions, requirements);
   // CAC and CDSA get side-by-side assessments; CCSE is broader interest.
   const evalCenters = centers.filter((c) => c.code !== "CCSE");
   const noEditions = editions.length === 0;
   const budgetTotal = records
     .filter((r) => r.statusCode !== "not_attending")
-    .reduce((sum, r) => sum + (r.total ?? 0), 0);
+    .reduce((sum, r) => sum + spend({ actualUsd: r.actualUsd, estimatedUsd: r.totalUsd }), 0);
 
   return (
     <>
@@ -78,8 +130,8 @@ export default async function PlanPage() {
           aside={
             records.length > 0 && (
               <span className="text-right text-sm text-muted">
-                Estimated total <span className="font-semibold text-ink">{formatMoney(budgetTotal)}</span>
-                <span className="block text-xs">Excludes &ldquo;Not Attending&rdquo;</span>
+                Total <span className="font-semibold text-ink">{formatMoney(budgetTotal)}</span>
+                <span className="block text-xs">USD; actuals where recorded; excludes &ldquo;Not Attending&rdquo;</span>
               </span>
             )
           }
@@ -89,30 +141,66 @@ export default async function PlanPage() {
               {canEdit && !noEditions ? "Add a budget estimate below to start planning an edition." : "Planning records will appear here."}
             </EmptyState>
           ) : (
-            <Table
-              head={["Edition", "Center", "Status", "Registration", "Travel", "Lodging", "Other", "Est. total", "Attendees", "Period"]}
-              minWidth={960}
-            >
-              {records.map((r) => (
-                <tr key={r.id}>
-                  <Td>
-                    <Link href={`/catalog/${r.conferenceId}`} className="font-medium text-blue-700 hover:underline">
-                      {r.edition}
-                    </Link>
-                  </Td>
-                  <Td>{r.center}</Td>
-                  <Td>
-                    <PlanningStatusBadge code={r.statusCode} label={r.status} />
-                  </Td>
-                  <Td className="tabular-nums">{formatMoney(r.registration)}</Td>
-                  <Td className="tabular-nums">{formatMoney(r.travel)}</Td>
-                  <Td className="tabular-nums">{formatMoney(r.lodging)}</Td>
-                  <Td className="tabular-nums">{formatMoney(r.other)}</Td>
-                  <Td className="font-semibold tabular-nums">{formatMoney(r.total)}</Td>
-                  <Td>{r.attendees ?? "—"}</Td>
-                  <Td>{r.period ?? "—"}</Td>
-                </tr>
-              ))}
+            <Table head={["Edition", "Center", "Status", "Costs", "Less funding", "Net estimate", "Actual", "Reimbursement"]} minWidth={1000}>
+              {records.map((r) => {
+                const parts = (
+                  [
+                    ["Registration", r.registration],
+                    ["Travel", r.travel],
+                    ["Lodging", r.lodging],
+                    ["Visa", r.visa],
+                    ["Local transport", r.localTransport],
+                    ["Publication", r.publication],
+                    ["Other", r.other],
+                  ] as const
+                ).filter(([, v]) => v != null && v > 0);
+                const foreign = r.currency !== "USD";
+                const amount = (v: number | null) => (foreign && v != null ? `${v.toLocaleString("en-US")} ${r.currency}` : formatMoney(v));
+                return (
+                  <tr key={r.id}>
+                    <Td>
+                      <Link href={`/catalog/${r.conferenceId}`} className="font-medium text-blue-700 hover:underline">
+                        {r.edition}
+                      </Link>
+                      <span className="block text-xs text-muted">
+                        {[r.period, r.attendees != null && `${r.attendees} attending`].filter(Boolean).join(" · ")}
+                      </span>
+                    </Td>
+                    <Td>{r.center}</Td>
+                    <Td>
+                      <PlanningStatusBadge code={r.statusCode} label={r.status} />
+                    </Td>
+                    <Td className="text-xs">
+                      <span className="font-medium tabular-nums">{amount(r.gross)}</span>
+                      {parts.map(([label, v]) => (
+                        <span key={label} className="block text-muted">
+                          {label} {amount(v)}
+                        </span>
+                      ))}
+                    </Td>
+                    <Td className="text-xs tabular-nums">
+                      {(r.discount ?? 0) + (r.funding ?? 0) > 0 ? amount((r.discount ?? 0) + (r.funding ?? 0)) : "—"}
+                      {r.fundingSource && <span className="block text-muted">{r.fundingSource}</span>}
+                    </Td>
+                    <Td className="font-semibold tabular-nums">
+                      {amount(r.total)}
+                      {foreign && <span className="block text-xs font-normal text-muted">{formatMoney(r.totalUsd)}</span>}
+                    </Td>
+                    <Td className="tabular-nums">
+                      {r.actual != null ? amount(r.actual) : "—"}
+                      {r.actual != null && r.total != null && r.total > 0 && (
+                        <span className={`block text-xs ${r.actual > r.total ? "text-red-700" : "text-emerald-700"}`}>
+                          {r.actual > r.total ? "+" : "−"}
+                          {amount(Math.abs(r.actual - r.total))} vs estimate
+                        </span>
+                      )}
+                    </Td>
+                    <Td>
+                      <ReimbursementBadge status={r.reimbursement} />
+                    </Td>
+                  </tr>
+                );
+              })}
             </Table>
           )}
         </Card>
@@ -142,25 +230,73 @@ export default async function PlanPage() {
                   </Field>
                 </div>
               </FormSection>
-              <FormSection title="Estimated costs" description="Per edition and center, in US dollars. Leave unknown amounts blank.">
+              <FormSection
+                title="Estimated costs"
+                description="Total = registration + travel + accommodation + visa + local transport + publication charges + other, minus discounts and funding. Leave unknown amounts blank."
+              >
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Registration">
-                    <Input name="registration" type="number" min={0} step="0.01" inputMode="decimal" placeholder="$0.00" />
+                    <Input name="registration" {...money()} />
                   </Field>
                   <Field label="Airfare / mileage">
-                    <Input name="travel" type="number" min={0} step="0.01" inputMode="decimal" placeholder="$0.00" />
+                    <Input name="travel" {...money()} />
                   </Field>
-                  <Field label="Lodging">
-                    <Input name="lodging" type="number" min={0} step="0.01" inputMode="decimal" placeholder="$0.00" />
+                  <Field label="Accommodation">
+                    <Input name="lodging" {...money()} />
+                  </Field>
+                  <Field label="Visa">
+                    <Input name="visa" {...money()} />
+                  </Field>
+                  <Field label="Local transport">
+                    <Input name="local_transport" {...money()} />
+                  </Field>
+                  <Field label="Publication charges">
+                    <Input name="publication" {...money()} />
                   </Field>
                   <Field label="Other">
-                    <Input name="other" type="number" min={0} step="0.01" inputMode="decimal" placeholder="$0.00" />
+                    <Input name="other" {...money()} />
+                  </Field>
+                  <Field label="Currency" hint="Three letters, e.g. USD, EUR.">
+                    <Input name="currency" defaultValue="USD" maxLength={3} />
+                  </Field>
+                  <Field label="Exchange rate to USD" hint="1 EUR = ? USD. Ignored for USD.">
+                    <Input name="exchange_rate" type="number" min={0} step="0.0001" defaultValue="1" />
+                  </Field>
+                </div>
+              </FormSection>
+              <FormSection title="Funding and discounts">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field label="Discount">
+                    <Input name="discount" {...money()} />
+                  </Field>
+                  <Field label="Discount note" hint="Student, early bird, group…">
+                    <Input name="discount_note" />
+                  </Field>
+                  <Field label="Funding amount">
+                    <Input name="funding_amount" {...money()} />
                   </Field>
                   <Field label="Funding source">
+                    <Select
+                      name="funding_source_id"
+                      placeholder={funding.length ? "None" : "No sources yet"}
+                      options={funding.filter((f) => f.is_active).map((f) => ({ value: f.id, label: f.name }))}
+                    />
+                  </Field>
+                  <Field label="Funding note" hint="Free text, if no source fits.">
                     <Input name="funding" />
                   </Field>
                   <Field label="Budget period" hint="For example FY2027 or AY2026-27.">
                     <Input name="period" />
+                  </Field>
+                </div>
+              </FormSection>
+              <FormSection title="After the trip" description="Record what was actually spent and where reimbursement stands.">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <Field label="Actual total">
+                    <Input name="actual_total" {...money()} />
+                  </Field>
+                  <Field label="Reimbursement">
+                    <Select name="reimbursement_status" defaultValue="not_started" options={options(REIMBURSEMENT_LABELS)} />
                   </Field>
                 </div>
               </FormSection>
@@ -171,10 +307,125 @@ export default async function PlanPage() {
           </Disclosure>
         )}
 
+        <Card
+          id="compare"
+          title="Lowest-cost option that meets the requirements"
+          description="Upcoming editions that satisfy the academic requirements, cheapest first. Blacklisted conferences are excluded."
+        >
+          <form action="/plan#compare" className="mb-4 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <Field label="Research area">
+              <Select name="theme" defaultValue={requirements.theme ?? ""} placeholder="Any" options={themes.map((t) => ({ value: t.id, label: t.name }))} />
+            </Field>
+            <Field label="Quality tier (at least)">
+              <Select name="tier" defaultValue={requirements.minTier ?? ""} placeholder="Any" options={options(QUALITY_TIER_LABELS)} />
+            </Field>
+            <Field label="Indexed in">
+              <Select name="indexing" defaultValue={requirements.indexing ?? ""} placeholder="Any" options={options(INDEXING_LABELS)} />
+            </Field>
+            <Field label="Eligible">
+              <Select name="eligibility" defaultValue={requirements.eligibility ?? ""} placeholder="Anyone" options={options(ELIGIBILITY_LABELS)} />
+            </Field>
+            <div className="pb-2">
+              <Checkbox name="verified" value="1" defaultChecked={requirements.verifiedIndexingOnly} label="Verified indexing only" />
+            </div>
+            <Button type="submit" variant="primary">
+              Compare
+            </Button>
+          </form>
+          {comparison.priced.length === 0 && comparison.unpriced.length === 0 ? (
+            <EmptyState icon="dollar" title="No upcoming edition meets these requirements" compact>
+              Loosen a requirement, or add upcoming editions to the catalog.
+            </EmptyState>
+          ) : (
+            <Table head={["Edition", "Starts", "Tier", "Indexing", "Best known cost"]} minWidth={760}>
+              {comparison.priced.slice(0, comparing ? 15 : 8).map((o, i) => (
+                <tr key={o.editionId}>
+                  <Td>
+                    <Link href={`/catalog/${o.conferenceId}`} className="font-medium text-blue-700 hover:underline">
+                      {o.label}
+                    </Link>
+                    {i === 0 && (
+                      <span className="ml-2">
+                        <Badge tone="green">Lowest cost</Badge>
+                      </span>
+                    )}
+                  </Td>
+                  <Td className="whitespace-nowrap">{formatDate(o.startDate)}</Td>
+                  <Td>{o.qualityTier ? QUALITY_TIER_LABELS[o.qualityTier] : "—"}</Td>
+                  <Td className="text-xs">
+                    {o.indexing.length ? o.indexing.map((x) => INDEXING_LABELS[x as IndexingService] ?? x).join(", ") : "—"}
+                    {o.indexing.length > 0 && !o.indexingVerified && <span className="block text-amber-700">Not verified</span>}
+                  </Td>
+                  <Td className="tabular-nums">
+                    {formatMoney(o.costUsd)}
+                    <span className="block text-xs text-muted">
+                      {o.costSource === "planning" ? "Planning estimate" : o.costSource === "edition" ? "Edition estimate" : "Lowest registration fee"}
+                    </span>
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {comparison.unpriced.length > 0 && (
+            <p className="mt-3 text-xs text-muted">
+              {comparison.unpriced.length} more qualifying edition{comparison.unpriced.length === 1 ? " has" : "s have"} no cost
+              recorded yet: {comparison.unpriced.slice(0, 5).map((o) => o.label).join(", ")}
+              {comparison.unpriced.length > 5 && "…"}
+            </p>
+          )}
+        </Card>
+
+        <Card id="funding" title="Funding sources" description="College limits, department budgets, development funds and grants. Utilization shows on the metrics page.">
+          {funding.length === 0 ? (
+            <EmptyState icon="dollar" title="No funding sources yet" compact />
+          ) : (
+            <Table head={["Source", "Kind", "Center", "Period", "Limit"]}>
+              {funding.map((f) => (
+                <tr key={f.id}>
+                  <Td>
+                    {f.name}
+                    {!f.is_active && (
+                      <span className="ml-2">
+                        <Badge>Inactive</Badge>
+                      </span>
+                    )}
+                  </Td>
+                  <Td>{FUNDING_KIND_LABELS[f.kind]}</Td>
+                  <Td>{f.centers?.code ?? "CCSE"}</Td>
+                  <Td>{f.period ?? "—"}</Td>
+                  <Td className="tabular-nums">{formatMoney(f.limit_amount)}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
+          {canFund && (
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-medium text-blue-700 hover:underline">Add a funding source</summary>
+              <ActionForm action={saveFundingSource} submitLabel="Add source" className="mt-3 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                <Field label="Name" required>
+                  <Input name="name" required />
+                </Field>
+                <Field label="Kind">
+                  <Select name="kind" defaultValue="department" options={options(FUNDING_KIND_LABELS)} />
+                </Field>
+                <Field label="Center">
+                  <Select name="center_id" placeholder="CCSE-wide" options={centers.map((c) => ({ value: c.id, label: c.code }))} />
+                </Field>
+                <Field label="Period">
+                  <Input name="period" placeholder="FY2027" />
+                </Field>
+                <Field label="Limit (USD)">
+                  <Input name="limit_amount" {...money()} />
+                </Field>
+              </ActionForm>
+            </details>
+          )}
+        </Card>
+
         <Disclosure
           id="evaluate"
           icon="check"
-          title={canEdit && !noEditions ? "Rate an edition" : "Selection criteria"}
+          title={canEvaluate && !noEditions ? "Rate an edition" : "Selection criteria"}
           description="Side-by-side CAC and CDSA assessment against the selection criteria."
         >
           <div className="mb-4">
@@ -183,7 +434,7 @@ export default async function PlanPage() {
               weights; the app won&apos;t compute a score until they do.
             </Notice>
           </div>
-          {canEdit && !noEditions ? (
+          {canEvaluate && !noEditions ? (
             <ActionForm action={saveEvaluation} submitLabel="Save evaluation" className="space-y-4">
               <Field label="Edition" required className="max-w-sm">
                 <Select name="edition_id" required options={editions} />

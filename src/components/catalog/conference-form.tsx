@@ -2,7 +2,7 @@ import { ActionForm } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
 import { Checkbox, Checkboxes, Field, FormSection, Input, Select, Textarea } from "@/components/ui/form";
 import { listCenters, listThemes } from "@/lib/data";
-import { options, RELEVANCE_LABELS, type RelevanceLevel } from "@/lib/domain";
+import { options, QUALITY_TIER_LABELS, RELEVANCE_LABELS, type QualityTier, type RelevanceLevel } from "@/lib/domain";
 import type { FormState } from "@/lib/forms";
 
 export interface ConferenceDefaults {
@@ -16,6 +16,11 @@ export interface ConferenceDefaults {
   notes?: string | null;
   is_recurring?: boolean;
   is_active?: boolean;
+  keywords?: string[];
+  contact_name?: string | null;
+  contact_email?: string | null;
+  quality_tier?: QualityTier | null;
+  ranking_source?: string | null;
   themeIds?: string[];
   centers?: { center_id: string; relevance: RelevanceLevel }[];
 }
@@ -69,6 +74,26 @@ export async function ConferenceForm({
           </Field>
           <Field label="General description" className="sm:col-span-2">
             <Textarea name="description" defaultValue={defaults.description ?? ""} />
+          </Field>
+        </div>
+      </FormSection>
+
+      <FormSection title="Research keywords, ranking and contact" description="Keywords drive search and the abstract matcher.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Research keywords" hint="Comma separated, e.g. intrusion detection, malware, privacy." className="sm:col-span-2">
+            <Input name="keywords" defaultValue={defaults.keywords?.join(", ") ?? ""} />
+          </Field>
+          <Field label="Ranking or quality tier">
+            <Select name="quality_tier" defaultValue={defaults.quality_tier ?? ""} placeholder="Not classified" options={options(QUALITY_TIER_LABELS)} />
+          </Field>
+          <Field label="Ranking source" hint="Where the tier comes from, e.g. CORE 2023 or a KSU list.">
+            <Input name="ranking_source" defaultValue={defaults.ranking_source ?? ""} />
+          </Field>
+          <Field label="Contact name">
+            <Input name="contact_name" defaultValue={defaults.contact_name ?? ""} />
+          </Field>
+          <Field label="Contact email">
+            <Input name="contact_email" type="email" defaultValue={defaults.contact_email ?? ""} />
           </Field>
         </div>
       </FormSection>

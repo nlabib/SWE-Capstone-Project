@@ -55,6 +55,13 @@ export function oneOf<T extends string>(form: FormData, name: string, allowed: r
   return t as T;
 }
 
+/** Comma- or newline-separated text as a list of trimmed, de-duplicated items. */
+export function list(form: FormData, name: string): string[] {
+  const t = text(form, name);
+  if (!t) return [];
+  return [...new Set(t.split(/[,\n]/).map((v) => v.trim()).filter(Boolean))];
+}
+
 export function all(form: FormData, name: string): string[] {
   return form.getAll(name).filter((v): v is string => typeof v === "string" && v !== "");
 }

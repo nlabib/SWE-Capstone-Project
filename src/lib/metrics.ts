@@ -184,3 +184,48 @@ export function computeMetrics(input: MetricsInput, filter: MetricsFilter = {}) 
 }
 
 export type Metrics = ReturnType<typeof computeMetrics>;
+
+export interface MetricRow {
+  group: "Functionality" | "Tracking" | "Joint planning";
+  label: string;
+  value: string;
+  formula: string;
+}
+
+const money = (n: number | null) => (n == null ? "No data yet" : `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`);
+const pct = (n: number | null) => (n == null ? "No data yet" : `${Math.round(n * 100)}%`);
+
+/** The headline metrics as rows, for the dashboard table and the CSV export. */
+export function metricRows(m: Metrics): MetricRow[] {
+  const rows: MetricRow[] = [
+    { group: "Functionality", label: `Upcoming conferences (next ${UPCOMING_DAYS} days)`, value: String(m.upcoming.length), formula: "Editions starting within the window, blacklisted excluded" },
+    ...DEADLINE_WINDOWS.map((w) => ({
+      group: "Functionality" as const,
+      label: `Deadlines within ${w} days`,
+      value: String(m.deadlinesWithin[w]),
+      formula: "Recorded deadlines due between today and the window",
+    })),
+    { group: "Tracking", label: "Papers submitted", value: String(m.papersSubmitted), formula: "Papers at submitted or any later status" },
+    { group: "Tracking", label: "Papers accepted", value: String(m.papersAccepted), formula: "Accepted, presented, published or indexed" },
+    { group: "Tracking", label: "Indexed publications", value: String(m.papersIndexed), formula: "Papers with status indexed" },
+    ...m.acceptanceByCenter.map((a) => ({
+      group: "Tracking" as const,
+      label: `Acceptance rate, ${a.center}`,
+      value: pct(a.rate),
+      formula: `Accepted / (accepted + rejected) = ${a.accepted} / ${a.accepted + a.rejected}`,
+    })),
+    { group: "Tracking", label: "Conference expenditure", value: money(m.expenditure), formula: `Approved and attended plans: actual total, else net estimate (${m.actualRecorded} of ${m.spendingRecords} have actuals)` },
+    { group: "Tracking", label: "Cost per accepted paper", value: money(m.costPerAcceptedPaper), formula: "Expenditure / papers accepted" },
+    { group: "Tracking", label: "Cost per indexed publication", value: money(m.costPerIndexedPublication), formula: "Expenditure / indexed publications" },
+    ...m.fundingUtilization.map((f) => ({
+      group: "Tracking" as const,
+      label: `Funding used, ${f.name}`,
+      value: f.limit ? `${money(f.used)} of ${money(f.limit)} (${pct(f.pct)})` : money(f.used),
+      formula: "Spend on plans charged to this source / its limit",
+    })),
+    { group: "Tracking", label: "Faculty participating", value: String(m.participation.faculty), formula: "Distinct faculty with approved or attended requests" },
+    { group: "Tracking", label: "Students participating", value: String(m.participation.student), formula: "Distinct students with approved or attended requests" },
+    { group: "Joint planning", label: "Joint activity count", value: String(m.joint.total), formula: `Activities (${m.joint.activities}) + joint papers (${m.joint.jointPapers}) + editions both centers attend (${m.joint.sharedEditions})` },
+  ];
+  return rows;
+}
