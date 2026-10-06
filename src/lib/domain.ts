@@ -14,6 +14,19 @@ export type ReportFrequency = Enums["report_frequency"];
 export type FollowUpStatus = Enums["follow_up_status"];
 export type AttendAgain = Enums["attend_again"];
 export type ReviewStatus = Enums["review_status"];
+export type ConferenceStatus = Enums["conference_status"];
+export type QualityTier = Enums["quality_tier"];
+export type PublicationType = Enums["publication_type"];
+export type FeeCategory = Enums["fee_category"];
+export type CheckResult = Enums["check_result"];
+export type MemberType = Enums["member_type"];
+export type PaperStatus = Enums["paper_status"];
+export type ParticipationStatus = Enums["participation_status"];
+export type EventRole = Enums["event_role"];
+export type ReimbursementStatus = Enums["reimbursement_status"];
+export type FundingKind = Enums["funding_kind"];
+export type JointActivityKind = Enums["joint_activity_kind"];
+export type JointActivityStatus = Enums["joint_activity_status"];
 
 export const INFORMATION_STATUS_LABELS: Record<InformationStatus, string> = {
   not_researched: "Not Researched",
@@ -61,6 +74,136 @@ export const ATTEND_AGAIN_LABELS: Record<AttendAgain, string> = {
   yes: "Yes",
   no: "No",
   maybe: "Needs Discussion",
+};
+
+// ---------------------------------------------------------------------------
+// SDS v3 vocabularies (sponsor business justification, Oct 2026)
+// ---------------------------------------------------------------------------
+
+export const CONFERENCE_STATUS_LABELS: Record<ConferenceStatus, string> = {
+  proposed: "Proposed",
+  verified: "Verified",
+  approved: "Approved",
+  completed: "Completed",
+  blacklisted: "Blacklisted",
+};
+
+export const QUALITY_TIER_LABELS: Record<QualityTier, string> = {
+  a_star: "A* (flagship)",
+  a: "A (excellent)",
+  b: "B (good)",
+  c: "C (other ranked)",
+  unranked: "Unranked",
+};
+/** Higher is better; used for "at least tier X" filters. */
+export const QUALITY_TIER_RANK: Record<QualityTier, number> = { a_star: 4, a: 3, b: 2, c: 1, unranked: 0 };
+
+export const PUBLICATION_TYPE_LABELS: Record<PublicationType, string> = {
+  proceedings: "Conference proceedings",
+  journal: "Journal / special issue",
+  abstract_only: "Abstract only",
+  poster: "Poster",
+  none: "No publication",
+};
+
+export const INDEXING_LABELS = {
+  scopus: "Scopus",
+  wos: "Web of Science",
+  ei: "Ei Compendex",
+  dblp: "DBLP",
+  ieee_xplore: "IEEE Xplore",
+  acm_dl: "ACM Digital Library",
+  other: "Other approved index",
+} as const;
+export type IndexingService = keyof typeof INDEXING_LABELS;
+export const INDEXING_SERVICES = Object.keys(INDEXING_LABELS) as IndexingService[];
+
+export const ELIGIBILITY_LABELS = { student: "Students", faculty: "Faculty" } as const;
+export type Eligibility = keyof typeof ELIGIBILITY_LABELS;
+
+export const FEE_CATEGORY_LABELS: Record<FeeCategory, string> = {
+  student: "Student",
+  faculty: "Faculty / regular",
+  member: "Society member",
+  non_member: "Non-member",
+  virtual: "Virtual attendance",
+  other: "Other",
+};
+
+export const CHECK_RESULT_LABELS: Record<CheckResult, string> = { unknown: "Not checked", pass: "Pass", fail: "Fail" };
+
+/** Quality checklist items (SDS v3 4.13), in display order. */
+export const QUALITY_CHECKS = [
+  ["organizer_legit", "Organizer is legitimate"],
+  ["indexing_valid", "Indexing claims are valid"],
+  ["publication_history", "Reliable publication history"],
+  ["institution_approved", "Approved by the institution"],
+  ["previous_editions_ok", "Previous editions ran successfully"],
+  ["no_predatory_signs", "No suspicious or predatory characteristics"],
+] as const;
+export type QualityCheckKey = (typeof QUALITY_CHECKS)[number][0];
+
+export const MEMBER_TYPE_LABELS: Record<MemberType, string> = { faculty: "Faculty", student: "Student", staff: "Staff" };
+
+export const PAPER_STATUS_LABELS: Record<PaperStatus, string> = {
+  planned: "Planned",
+  submitted: "Submitted",
+  accepted: "Accepted",
+  rejected: "Rejected",
+  presented: "Presented",
+  published: "Published",
+  indexed: "Indexed",
+  withdrawn: "Withdrawn",
+};
+
+export const PARTICIPATION_STATUS_LABELS: Record<ParticipationStatus, string> = {
+  requested: "Requested",
+  recommended: "Recommended",
+  approved: "Approved",
+  declined: "Declined",
+  attended: "Attended",
+  cancelled: "Cancelled",
+};
+
+export const EVENT_ROLE_LABELS: Record<EventRole, string> = {
+  presenter: "Presenter",
+  attendee: "Attendee",
+  session_chair: "Session chair",
+  organizer: "Organizer",
+};
+
+export const REIMBURSEMENT_LABELS: Record<ReimbursementStatus, string> = {
+  not_started: "Not started",
+  submitted: "Submitted",
+  approved: "Approved",
+  paid: "Paid",
+  denied: "Denied",
+};
+
+export const FUNDING_KIND_LABELS: Record<FundingKind, string> = {
+  college: "College funding limit",
+  department: "Department budget",
+  faculty_development: "Faculty development fund",
+  student_grant: "Student grant",
+  external: "External funding",
+  other: "Other",
+};
+
+export const JOINT_KIND_LABELS: Record<JointActivityKind, string> = {
+  joint_paper: "Joint paper",
+  shared_travel: "Shared travel / accommodation",
+  group_registration: "Group registration",
+  workshop: "Joint workshop",
+  special_session: "Special session",
+  collaboration: "Research collaboration",
+  other: "Other",
+};
+
+export const JOINT_STATUS_LABELS: Record<JointActivityStatus, string> = {
+  proposed: "Proposed",
+  planned: "Planned",
+  done: "Done",
+  cancelled: "Cancelled",
 };
 
 export const REPORT_SECTIONS = {

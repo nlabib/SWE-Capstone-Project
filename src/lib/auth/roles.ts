@@ -1,27 +1,51 @@
-// Roles from the SDS (section 3, FR-24). The database stores these values in
-// public.profiles.role.
-export const ROLES = ["admin", "contributor", "viewer"] as const;
+// Roles from the SDS (v3 section 4.1, FR-24): the six roles in the sponsor's
+// business justification, plus read-only. The database stores these values
+// in public.profiles.role, and RLS enforces the same split.
+export const ROLES = ["admin", "research_office", "coordinator", "finance", "supervisor", "contributor", "viewer"] as const;
 export type Role = (typeof ROLES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
-  admin: "Program Coordinator / Administrator",
-  contributor: "Faculty / Conference Contributor",
+  admin: "System Administrator / Program Coordinator",
+  research_office: "College Research Office",
+  coordinator: "Department Coordinator",
+  finance: "Finance Officer",
+  supervisor: "Research Supervisor",
+  contributor: "Student or Faculty Member",
   viewer: "Read-only",
 };
 
-// What each role may do. Admins can do everything; contributors can only
-// recommend conferences, submit URLs, outcome reports and follow-ups;
-// viewers can only read.
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  admin: "Users, permissions and system configuration. Can do everything.",
+  research_office: "Verifies conferences, monitors research performance, prepares reports.",
+  coordinator: "Manages departmental conference records and approves participation.",
+  finance: "Reviews budgets, actual expenses, reimbursements and funding limits.",
+  supervisor: "Reviews participation requests and recommends conferences.",
+  contributor: "Searches conferences, requests participation, tracks papers.",
+  viewer: "Reads everything, changes nothing.",
+};
+
+const MEMBERS = ["admin", "research_office", "coordinator", "finance", "supervisor", "contributor"] as const;
+const RECORDS = ["admin", "research_office", "coordinator"] as const;
+
+// What each role may do. Mirrors the private.can_* helpers in the database.
 export const PERMISSIONS = {
-  "catalog:read": ["admin", "contributor", "viewer"],
-  "catalog:edit": ["admin"],
-  "conference:recommend": ["admin", "contributor"],
-  "extraction:review": ["admin"],
-  "planning:edit": ["admin"],
-  "deadlines:edit": ["admin"],
+  "catalog:read": ROLES,
+  "catalog:edit": RECORDS,
+  "conference:recommend": MEMBERS,
+  "extraction:review": RECORDS,
+  "quality:verify": ["admin", "research_office"],
+  "planning:edit": ["admin", "coordinator", "finance"],
+  "evaluation:edit": ["admin", "coordinator", "research_office", "supervisor"],
+  "funding:manage": ["admin", "coordinator", "finance"],
+  "deadlines:edit": RECORDS,
+  "papers:submit": MEMBERS,
+  "papers:manage": RECORDS,
+  "participation:request": MEMBERS,
+  "participation:approve": ["admin", "coordinator"],
+  "joint:manage": RECORDS,
   "reports:configure": ["admin"],
-  "outcomes:submit": ["admin", "contributor"],
-  "followups:submit": ["admin", "contributor"],
+  "outcomes:submit": MEMBERS,
+  "followups:submit": MEMBERS,
   "admin:manage": ["admin"],
 } as const satisfies Record<string, readonly Role[]>;
 export type Permission = keyof typeof PERMISSIONS;

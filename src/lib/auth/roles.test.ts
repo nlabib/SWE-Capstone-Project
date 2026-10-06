@@ -23,6 +23,22 @@ test("viewer can only read", () => {
   assert.ok(!can("viewer", "outcomes:submit"));
 });
 
+test("sponsor roles get their own slice", () => {
+  assert.ok(can("research_office", "quality:verify"));
+  assert.ok(can("research_office", "catalog:edit"));
+  assert.ok(!can("research_office", "planning:edit"));
+  assert.ok(can("coordinator", "participation:approve"));
+  assert.ok(can("coordinator", "planning:edit"));
+  assert.ok(!can("coordinator", "quality:verify"));
+  assert.ok(can("finance", "planning:edit"));
+  assert.ok(can("finance", "funding:manage"));
+  assert.ok(!can("finance", "catalog:edit"));
+  assert.ok(can("supervisor", "evaluation:edit"));
+  assert.ok(!can("supervisor", "participation:approve"));
+  assert.ok(!can("viewer", "participation:request"));
+  assert.ok(!can("coordinator", "admin:manage"));
+});
+
 test("no role means no access", () => {
   assert.ok(!can(null, "catalog:read"));
   assert.ok(!can(undefined, "catalog:read"));

@@ -280,19 +280,29 @@ export type Database = {
           deleted_at: string | null
           edition_label: string | null
           edition_url: string | null
+          eligibility: string[]
           end_date: string | null
           estimated_lodging_cost: number | null
           estimated_total_cost: number | null
           estimated_travel_cost: number | null
           format: Database["public"]["Enums"]["conference_format"] | null
           id: string
+          indexing: string[]
+          indexing_verified: boolean
           information_status: Database["public"]["Enums"]["information_status"]
           last_verified_at: string | null
           notes: string | null
+          page_limit: number | null
+          page_requirements: string | null
           participating_organizations: string[] | null
+          publication_charge: number | null
+          publication_type: Database["public"]["Enums"]["publication_type"] | null
+          publication_venue: string | null
           region: string | null
           registration_cost: number | null
+          schedule_change_count: number
           start_date: string | null
+          support_available: boolean | null
           updated_at: string
           venue: string | null
           year: number
@@ -306,19 +316,29 @@ export type Database = {
           deleted_at?: string | null
           edition_label?: string | null
           edition_url?: string | null
+          eligibility?: string[]
           end_date?: string | null
           estimated_lodging_cost?: number | null
           estimated_total_cost?: number | null
           estimated_travel_cost?: number | null
           format?: Database["public"]["Enums"]["conference_format"] | null
           id?: string
+          indexing?: string[]
+          indexing_verified?: boolean
           information_status?: Database["public"]["Enums"]["information_status"]
           last_verified_at?: string | null
           notes?: string | null
+          page_limit?: number | null
+          page_requirements?: string | null
           participating_organizations?: string[] | null
+          publication_charge?: number | null
+          publication_type?: Database["public"]["Enums"]["publication_type"] | null
+          publication_venue?: string | null
           region?: string | null
           registration_cost?: number | null
+          schedule_change_count?: number
           start_date?: string | null
+          support_available?: boolean | null
           updated_at?: string
           venue?: string | null
           year: number
@@ -332,19 +352,29 @@ export type Database = {
           deleted_at?: string | null
           edition_label?: string | null
           edition_url?: string | null
+          eligibility?: string[]
           end_date?: string | null
           estimated_lodging_cost?: number | null
           estimated_total_cost?: number | null
           estimated_travel_cost?: number | null
           format?: Database["public"]["Enums"]["conference_format"] | null
           id?: string
+          indexing?: string[]
+          indexing_verified?: boolean
           information_status?: Database["public"]["Enums"]["information_status"]
           last_verified_at?: string | null
           notes?: string | null
+          page_limit?: number | null
+          page_requirements?: string | null
           participating_organizations?: string[] | null
+          publication_charge?: number | null
+          publication_type?: Database["public"]["Enums"]["publication_type"] | null
+          publication_venue?: string | null
           region?: string | null
           registration_cost?: number | null
+          schedule_change_count?: number
           start_date?: string | null
+          support_available?: boolean | null
           updated_at?: string
           venue?: string | null
           year?: number
@@ -360,6 +390,66 @@ export type Database = {
           {
             foreignKeyName: "conference_editions_created_by_fkey"
             columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      conference_quality_checks: {
+        Row: {
+          conference_id: string
+          created_at: string
+          indexing_valid: Database["public"]["Enums"]["check_result"]
+          institution_approved: Database["public"]["Enums"]["check_result"]
+          no_predatory_signs: Database["public"]["Enums"]["check_result"]
+          notes: string | null
+          organizer_legit: Database["public"]["Enums"]["check_result"]
+          previous_editions_ok: Database["public"]["Enums"]["check_result"]
+          publication_history: Database["public"]["Enums"]["check_result"]
+          reviewed_at: string
+          reviewed_by: string | null
+          updated_at: string
+        }
+        Insert: {
+          conference_id: string
+          created_at?: string
+          indexing_valid?: Database["public"]["Enums"]["check_result"]
+          institution_approved?: Database["public"]["Enums"]["check_result"]
+          no_predatory_signs?: Database["public"]["Enums"]["check_result"]
+          notes?: string | null
+          organizer_legit?: Database["public"]["Enums"]["check_result"]
+          previous_editions_ok?: Database["public"]["Enums"]["check_result"]
+          publication_history?: Database["public"]["Enums"]["check_result"]
+          reviewed_at?: string
+          reviewed_by?: string | null
+          updated_at?: string
+        }
+        Update: {
+          conference_id?: string
+          created_at?: string
+          indexing_valid?: Database["public"]["Enums"]["check_result"]
+          institution_approved?: Database["public"]["Enums"]["check_result"]
+          no_predatory_signs?: Database["public"]["Enums"]["check_result"]
+          notes?: string | null
+          organizer_legit?: Database["public"]["Enums"]["check_result"]
+          previous_editions_ok?: Database["public"]["Enums"]["check_result"]
+          publication_history?: Database["public"]["Enums"]["check_result"]
+          reviewed_at?: string
+          reviewed_by?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "conference_quality_checks_conference_id_fkey"
+            columns: ["conference_id"]
+            isOneToOne: true
+            referencedRelation: "conferences"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "conference_quality_checks_reviewed_by_fkey"
+            columns: ["reviewed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
             referencedColumns: ["id"]
@@ -403,6 +493,8 @@ export type Database = {
         Row: {
           acronym: string | null
           audience: string | null
+          contact_email: string | null
+          contact_name: string | null
           created_at: string
           created_by: string | null
           deleted_at: string | null
@@ -410,6 +502,7 @@ export type Database = {
           id: string
           is_active: boolean
           is_recurring: boolean
+          keywords: string[]
           name: string
           normalized_name: string | null
           notes: string | null
@@ -417,11 +510,16 @@ export type Database = {
           official_website: string | null
           organizer: string | null
           orientation: string | null
+          quality_tier: Database["public"]["Enums"]["quality_tier"] | null
+          ranking_source: string | null
+          status: Database["public"]["Enums"]["conference_status"]
           updated_at: string
         }
         Insert: {
           acronym?: string | null
           audience?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -429,6 +527,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_recurring?: boolean
+          keywords?: string[]
           name: string
           normalized_name?: string | null
           notes?: string | null
@@ -436,11 +535,16 @@ export type Database = {
           official_website?: string | null
           organizer?: string | null
           orientation?: string | null
+          quality_tier?: Database["public"]["Enums"]["quality_tier"] | null
+          ranking_source?: string | null
+          status?: Database["public"]["Enums"]["conference_status"]
           updated_at?: string
         }
         Update: {
           acronym?: string | null
           audience?: string | null
+          contact_email?: string | null
+          contact_name?: string | null
           created_at?: string
           created_by?: string | null
           deleted_at?: string | null
@@ -448,6 +552,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           is_recurring?: boolean
+          keywords?: string[]
           name?: string
           normalized_name?: string | null
           notes?: string | null
@@ -455,6 +560,9 @@ export type Database = {
           official_website?: string | null
           organizer?: string | null
           orientation?: string | null
+          quality_tier?: Database["public"]["Enums"]["quality_tier"] | null
+          ranking_source?: string | null
+          status?: Database["public"]["Enums"]["conference_status"]
           updated_at?: string
         }
         Relationships: [
@@ -632,6 +740,50 @@ export type Database = {
             columns: ["reviewer_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      edition_fees: {
+        Row: {
+          amount: number
+          category: Database["public"]["Enums"]["fee_category"]
+          created_at: string
+          currency: string
+          edition_id: string
+          id: string
+          is_early_bird: boolean
+          notes: string | null
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          category: Database["public"]["Enums"]["fee_category"]
+          created_at?: string
+          currency?: string
+          edition_id: string
+          id?: string
+          is_early_bird?: boolean
+          notes?: string | null
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: Database["public"]["Enums"]["fee_category"]
+          created_at?: string
+          currency?: string
+          edition_id?: string
+          id?: string
+          is_early_bird?: boolean
+          notes?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "edition_fees_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "conference_editions"
             referencedColumns: ["id"]
           },
         ]
@@ -887,6 +1039,53 @@ export type Database = {
           },
         ]
       }
+      funding_sources: {
+        Row: {
+          center_id: string | null
+          created_at: string
+          id: string
+          is_active: boolean
+          kind: Database["public"]["Enums"]["funding_kind"]
+          limit_amount: number | null
+          name: string
+          notes: string | null
+          period: string | null
+          updated_at: string
+        }
+        Insert: {
+          center_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind?: Database["public"]["Enums"]["funding_kind"]
+          limit_amount?: number | null
+          name: string
+          notes?: string | null
+          period?: string | null
+          updated_at?: string
+        }
+        Update: {
+          center_id?: string | null
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          kind?: Database["public"]["Enums"]["funding_kind"]
+          limit_amount?: number | null
+          name?: string
+          notes?: string | null
+          period?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "funding_sources_center_id_fkey"
+            columns: ["center_id"]
+            isOneToOne: false
+            referencedRelation: "centers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       intake_submissions: {
         Row: {
           conference_id: string | null
@@ -1003,6 +1202,87 @@ export type Database = {
         }
         Relationships: []
       }
+      joint_activities: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          edition_id: string | null
+          id: string
+          kind: Database["public"]["Enums"]["joint_activity_kind"]
+          notes: string | null
+          status: Database["public"]["Enums"]["joint_activity_status"]
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          edition_id?: string | null
+          id?: string
+          kind: Database["public"]["Enums"]["joint_activity_kind"]
+          notes?: string | null
+          status?: Database["public"]["Enums"]["joint_activity_status"]
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          edition_id?: string | null
+          id?: string
+          kind?: Database["public"]["Enums"]["joint_activity_kind"]
+          notes?: string | null
+          status?: Database["public"]["Enums"]["joint_activity_status"]
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "joint_activities_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "joint_activities_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "conference_editions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      joint_activity_centers: {
+        Row: {
+          activity_id: string
+          center_id: string
+        }
+        Insert: {
+          activity_id: string
+          center_id: string
+        }
+        Update: {
+          activity_id?: string
+          center_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "joint_activity_centers_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "joint_activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "joint_activity_centers_center_id_fkey"
+            columns: ["center_id"]
+            isOneToOne: false
+            referencedRelation: "centers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       outcome_reports: {
         Row: {
           attend_again: Database["public"]["Enums"]["attend_again"] | null
@@ -1094,63 +1374,342 @@ export type Database = {
           },
         ]
       }
+      paper_centers: {
+        Row: {
+          center_id: string
+          created_at: string
+          paper_id: string
+        }
+        Insert: {
+          center_id: string
+          created_at?: string
+          paper_id: string
+        }
+        Update: {
+          center_id?: string
+          created_at?: string
+          paper_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "paper_centers_center_id_fkey"
+            columns: ["center_id"]
+            isOneToOne: false
+            referencedRelation: "centers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "paper_centers_paper_id_fkey"
+            columns: ["paper_id"]
+            isOneToOne: false
+            referencedRelation: "papers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      papers: {
+        Row: {
+          abstract: string | null
+          authors: string | null
+          created_at: string
+          created_by: string | null
+          decision_on: string | null
+          edition_id: string
+          id: string
+          indexed_in: string[]
+          indexed_on: string | null
+          lead_author_id: string | null
+          notes: string | null
+          presented_on: string | null
+          published_on: string | null
+          status: Database["public"]["Enums"]["paper_status"]
+          submitted_on: string | null
+          theme_id: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          abstract?: string | null
+          authors?: string | null
+          created_at?: string
+          created_by?: string | null
+          decision_on?: string | null
+          edition_id: string
+          id?: string
+          indexed_in?: string[]
+          indexed_on?: string | null
+          lead_author_id?: string | null
+          notes?: string | null
+          presented_on?: string | null
+          published_on?: string | null
+          status?: Database["public"]["Enums"]["paper_status"]
+          submitted_on?: string | null
+          theme_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          abstract?: string | null
+          authors?: string | null
+          created_at?: string
+          created_by?: string | null
+          decision_on?: string | null
+          edition_id?: string
+          id?: string
+          indexed_in?: string[]
+          indexed_on?: string | null
+          lead_author_id?: string | null
+          notes?: string | null
+          presented_on?: string | null
+          published_on?: string | null
+          status?: Database["public"]["Enums"]["paper_status"]
+          submitted_on?: string | null
+          theme_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "papers_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "papers_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "conference_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "papers_lead_author_id_fkey"
+            columns: ["lead_author_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "papers_theme_id_fkey"
+            columns: ["theme_id"]
+            isOneToOne: false
+            referencedRelation: "themes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      participation_requests: {
+        Row: {
+          center_id: string
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          edition_id: string
+          estimated_cost: number | null
+          event_role: Database["public"]["Enums"]["event_role"]
+          id: string
+          member_type: Database["public"]["Enums"]["member_type"]
+          notes: string | null
+          paper_id: string | null
+          person_id: string
+          recommended_at: string | null
+          shares_lodging: boolean
+          shares_travel: boolean
+          status: Database["public"]["Enums"]["participation_status"]
+          supervisor_id: string | null
+          supervisor_note: string | null
+          updated_at: string
+        }
+        Insert: {
+          center_id: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          edition_id: string
+          estimated_cost?: number | null
+          event_role?: Database["public"]["Enums"]["event_role"]
+          id?: string
+          member_type: Database["public"]["Enums"]["member_type"]
+          notes?: string | null
+          paper_id?: string | null
+          person_id?: string
+          recommended_at?: string | null
+          shares_lodging?: boolean
+          shares_travel?: boolean
+          status?: Database["public"]["Enums"]["participation_status"]
+          supervisor_id?: string | null
+          supervisor_note?: string | null
+          updated_at?: string
+        }
+        Update: {
+          center_id?: string
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          edition_id?: string
+          estimated_cost?: number | null
+          event_role?: Database["public"]["Enums"]["event_role"]
+          id?: string
+          member_type?: Database["public"]["Enums"]["member_type"]
+          notes?: string | null
+          paper_id?: string | null
+          person_id?: string
+          recommended_at?: string | null
+          shares_lodging?: boolean
+          shares_travel?: boolean
+          status?: Database["public"]["Enums"]["participation_status"]
+          supervisor_id?: string | null
+          supervisor_note?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "participation_requests_center_id_fkey"
+            columns: ["center_id"]
+            isOneToOne: false
+            referencedRelation: "centers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participation_requests_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participation_requests_edition_id_fkey"
+            columns: ["edition_id"]
+            isOneToOne: false
+            referencedRelation: "conference_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participation_requests_paper_id_fkey"
+            columns: ["paper_id"]
+            isOneToOne: false
+            referencedRelation: "papers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participation_requests_person_id_fkey"
+            columns: ["person_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participation_requests_supervisor_id_fkey"
+            columns: ["supervisor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       planning_records: {
         Row: {
+          actual_total: number | null
+          actual_total_usd: number | null
           airfare_mileage_cost: number | null
           budget_period: string | null
           center_id: string
           created_at: string
           created_by: string | null
+          currency: string
+          discount_amount: number | null
+          discount_note: string | null
           edition_id: string
           estimated_total: number | null
+          estimated_total_usd: number | null
+          exchange_rate: number
           expected_attendees: number | null
+          funding_amount: number | null
           funding_source: string | null
+          funding_source_id: string | null
+          gross_total: number | null
           id: string
+          local_transport_cost: number | null
           lodging_cost: number | null
           notes: string | null
           other_cost: number | null
+          publication_cost: number | null
           registration_cost: number | null
+          reimbursement_status: Database["public"]["Enums"]["reimbursement_status"]
           status_code: string
           updated_at: string
           updated_by: string | null
+          visa_cost: number | null
         }
         Insert: {
+          actual_total?: number | null
+          actual_total_usd?: number | null
           airfare_mileage_cost?: number | null
           budget_period?: string | null
           center_id: string
           created_at?: string
           created_by?: string | null
+          currency?: string
+          discount_amount?: number | null
+          discount_note?: string | null
           edition_id: string
           estimated_total?: number | null
+          estimated_total_usd?: number | null
+          exchange_rate?: number
           expected_attendees?: number | null
+          funding_amount?: number | null
           funding_source?: string | null
+          funding_source_id?: string | null
+          gross_total?: number | null
           id?: string
+          local_transport_cost?: number | null
           lodging_cost?: number | null
           notes?: string | null
           other_cost?: number | null
+          publication_cost?: number | null
           registration_cost?: number | null
+          reimbursement_status?: Database["public"]["Enums"]["reimbursement_status"]
           status_code?: string
           updated_at?: string
           updated_by?: string | null
+          visa_cost?: number | null
         }
         Update: {
+          actual_total?: number | null
+          actual_total_usd?: number | null
           airfare_mileage_cost?: number | null
           budget_period?: string | null
           center_id?: string
           created_at?: string
           created_by?: string | null
+          currency?: string
+          discount_amount?: number | null
+          discount_note?: string | null
           edition_id?: string
           estimated_total?: number | null
+          estimated_total_usd?: number | null
+          exchange_rate?: number
           expected_attendees?: number | null
+          funding_amount?: number | null
           funding_source?: string | null
+          funding_source_id?: string | null
+          gross_total?: number | null
           id?: string
+          local_transport_cost?: number | null
           lodging_cost?: number | null
           notes?: string | null
           other_cost?: number | null
+          publication_cost?: number | null
           registration_cost?: number | null
+          reimbursement_status?: Database["public"]["Enums"]["reimbursement_status"]
           status_code?: string
           updated_at?: string
           updated_by?: string | null
+          visa_cost?: number | null
         }
         Relationships: [
           {
@@ -1172,6 +1731,13 @@ export type Database = {
             columns: ["edition_id"]
             isOneToOne: false
             referencedRelation: "conference_editions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "planning_records_funding_source_id_fkey"
+            columns: ["funding_source_id"]
+            isOneToOne: false
+            referencedRelation: "funding_sources"
             referencedColumns: ["id"]
           },
           {
@@ -1225,7 +1791,9 @@ export type Database = {
           full_name: string | null
           id: string
           is_active: boolean
+          member_type: Database["public"]["Enums"]["member_type"] | null
           pending_approval: boolean
+          research_interests: string[]
           role: Database["public"]["Enums"]["app_role"]
           updated_at: string
         }
@@ -1236,7 +1804,9 @@ export type Database = {
           full_name?: string | null
           id: string
           is_active?: boolean
+          member_type?: Database["public"]["Enums"]["member_type"] | null
           pending_approval?: boolean
+          research_interests?: string[]
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
         }
@@ -1247,7 +1817,9 @@ export type Database = {
           full_name?: string | null
           id?: string
           is_active?: boolean
+          member_type?: Database["public"]["Enums"]["member_type"] | null
           pending_approval?: boolean
+          research_interests?: string[]
           role?: Database["public"]["Enums"]["app_role"]
           updated_at?: string
         }
@@ -1435,11 +2007,40 @@ export type Database = {
       [_ in never]: never
     }
     Enums: {
-      app_role: "admin" | "contributor" | "viewer"
+      app_role:
+        | "admin"
+        | "contributor"
+        | "viewer"
+        | "supervisor"
+        | "coordinator"
+        | "research_office"
+        | "finance"
       attend_again: "yes" | "no" | "maybe"
+      check_result: "unknown" | "pass" | "fail"
       conference_format: "in_person" | "virtual" | "hybrid"
+      conference_status:
+        | "proposed"
+        | "verified"
+        | "approved"
+        | "completed"
+        | "blacklisted"
+      event_role: "presenter" | "attendee" | "session_chair" | "organizer"
       extraction_method: "structured" | "ai" | "manual"
+      fee_category:
+        | "student"
+        | "faculty"
+        | "member"
+        | "non_member"
+        | "virtual"
+        | "other"
       follow_up_status: "open" | "in_progress" | "done" | "cancelled"
+      funding_kind:
+        | "college"
+        | "department"
+        | "faculty_development"
+        | "student_grant"
+        | "external"
+        | "other"
       information_status:
         | "not_researched"
         | "not_yet_published"
@@ -1447,6 +2048,45 @@ export type Database = {
         | "complete"
         | "needs_verification"
       intake_kind: "known_conference" | "theme_search" | "manual_recommendation"
+      joint_activity_kind:
+        | "joint_paper"
+        | "shared_travel"
+        | "group_registration"
+        | "workshop"
+        | "special_session"
+        | "collaboration"
+        | "other"
+      joint_activity_status: "proposed" | "planned" | "done" | "cancelled"
+      member_type: "faculty" | "student" | "staff"
+      paper_status:
+        | "planned"
+        | "submitted"
+        | "accepted"
+        | "rejected"
+        | "presented"
+        | "published"
+        | "indexed"
+        | "withdrawn"
+      participation_status:
+        | "requested"
+        | "recommended"
+        | "approved"
+        | "declined"
+        | "attended"
+        | "cancelled"
+      publication_type:
+        | "proceedings"
+        | "journal"
+        | "abstract_only"
+        | "poster"
+        | "none"
+      quality_tier: "a_star" | "a" | "b" | "c" | "unranked"
+      reimbursement_status:
+        | "not_started"
+        | "submitted"
+        | "approved"
+        | "paid"
+        | "denied"
       relevance_level: "high" | "medium" | "low" | "potential"
       report_frequency: "weekly" | "biweekly" | "monthly" | "quarterly"
       review_status: "pending" | "approved" | "rejected" | "superseded"
@@ -1579,11 +2219,44 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "contributor", "viewer"],
+      app_role: [
+        "admin",
+        "contributor",
+        "viewer",
+        "supervisor",
+        "coordinator",
+        "research_office",
+        "finance",
+      ],
       attend_again: ["yes", "no", "maybe"],
+      check_result: ["unknown", "pass", "fail"],
       conference_format: ["in_person", "virtual", "hybrid"],
+      conference_status: [
+        "proposed",
+        "verified",
+        "approved",
+        "completed",
+        "blacklisted",
+      ],
+      event_role: ["presenter", "attendee", "session_chair", "organizer"],
       extraction_method: ["structured", "ai", "manual"],
+      fee_category: [
+        "student",
+        "faculty",
+        "member",
+        "non_member",
+        "virtual",
+        "other",
+      ],
       follow_up_status: ["open", "in_progress", "done", "cancelled"],
+      funding_kind: [
+        "college",
+        "department",
+        "faculty_development",
+        "student_grant",
+        "external",
+        "other",
+      ],
       information_status: [
         "not_researched",
         "not_yet_published",
@@ -1595,6 +2268,50 @@ export const Constants = {
         "known_conference",
         "theme_search",
         "manual_recommendation",
+      ],
+      joint_activity_kind: [
+        "joint_paper",
+        "shared_travel",
+        "group_registration",
+        "workshop",
+        "special_session",
+        "collaboration",
+        "other",
+      ],
+      joint_activity_status: ["proposed", "planned", "done", "cancelled"],
+      member_type: ["faculty", "student", "staff"],
+      paper_status: [
+        "planned",
+        "submitted",
+        "accepted",
+        "rejected",
+        "presented",
+        "published",
+        "indexed",
+        "withdrawn",
+      ],
+      participation_status: [
+        "requested",
+        "recommended",
+        "approved",
+        "declined",
+        "attended",
+        "cancelled",
+      ],
+      publication_type: [
+        "proceedings",
+        "journal",
+        "abstract_only",
+        "poster",
+        "none",
+      ],
+      quality_tier: ["a_star", "a", "b", "c", "unranked"],
+      reimbursement_status: [
+        "not_started",
+        "submitted",
+        "approved",
+        "paid",
+        "denied",
       ],
       relevance_level: ["high", "medium", "low", "potential"],
       report_frequency: ["weekly", "biweekly", "monthly", "quarterly"],

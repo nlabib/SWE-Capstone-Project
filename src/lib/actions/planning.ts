@@ -40,7 +40,7 @@ export async function savePlanningRecord(_: FormState, form: FormData): Promise<
 /** One evaluation row per center that got at least one rating. */
 export async function saveEvaluation(_: FormState, form: FormData): Promise<FormState> {
   return handle(async () => {
-    await requirePermission("planning:edit");
+    await requirePermission("evaluation:edit");
     const edition_id = text(form, "edition_id");
     if (!edition_id) throw new FormError("Choose an edition to evaluate.");
 
