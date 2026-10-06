@@ -9,6 +9,11 @@ export const UPCOMING_DAYS = 90;
 export const DEADLINE_WINDOWS = [7, 15, 30] as const;
 
 export const SUBMITTED_STATUSES: PaperStatus[] = ["submitted", "accepted", "rejected", "presented", "published", "indexed"];
+
+/** Submitted at some point: a later status, or a recorded submission date (so a withdrawal keeps the count). */
+export function wasSubmitted(p: { status: PaperStatus; submittedOn?: string | null }) {
+  return SUBMITTED_STATUSES.includes(p.status) || !!p.submittedOn;
+}
 export const ACCEPTED_STATUSES: PaperStatus[] = ["accepted", "presented", "published", "indexed"];
 export const PUBLISHED_STATUSES: PaperStatus[] = ["published", "indexed"];
 export const SPENDING_STATUSES = ["approved", "attended"];
@@ -20,7 +25,15 @@ export const BENEFIT_WEIGHTS = { accepted: 1, indexed: 2, opportunity: 1 } as co
 export interface MetricsInput {
   editions: { id: string; label: string; year: number; startDate: string | null; blacklisted: boolean; centers: string[] }[];
   deadlines: { dueDate: string; centers: string[] }[];
-  papers: { id: string; editionId: string; year: number; status: PaperStatus; area: string | null; centers: string[] }[];
+  papers: {
+    id: string;
+    editionId: string;
+    year: number;
+    status: PaperStatus;
+    submittedOn?: string | null;
+    area: string | null;
+    centers: string[];
+  }[];
   planning: {
     editionId: string;
     year: number;
@@ -88,7 +101,7 @@ export function computeMetrics(input: MetricsInput, filter: MetricsFilter = {}) 
   ) as Record<(typeof DEADLINE_WINDOWS)[number], number>;
 
   const papers = input.papers.filter((p) => inYear(p.year) && inCenter(p.centers));
-  const submitted = papers.filter((p) => SUBMITTED_STATUSES.includes(p.status));
+  const submitted = papers.filter(wasSubmitted);
   const accepted = papers.filter((p) => ACCEPTED_STATUSES.includes(p.status));
   const indexed = papers.filter((p) => p.status === "indexed");
   const published = papers.filter((p) => PUBLISHED_STATUSES.includes(p.status));
@@ -112,7 +125,9 @@ export function computeMetrics(input: MetricsInput, filter: MetricsFilter = {}) 
 
   const fundingUtilization = input.fundingSources.map((f) => {
     const used = input.planning
-      .filter((p) => p.fundingSourceId === f.id && inYear(p.year) && SPENDING_STATUSES.includes(p.statusCode))
+      .filter(
+        (p) => p.fundingSourceId === f.id && inYear(p.year) && inCenter([p.center]) && SPENDING_STATUSES.includes(p.statusCode),
+      )
       .reduce((s, p) => s + spend(p), 0);
     return { id: f.id, name: f.name, used, limit: f.limit, pct: f.limit ? used / f.limit : null };
   });

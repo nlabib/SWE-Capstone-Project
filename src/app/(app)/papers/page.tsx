@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { StatusForm } from "@/components/catalog/sponsor-panels";
 import { PageHeader } from "@/components/shell/page-header";
 import { ActionForm } from "@/components/ui/action-form";
 import { Badge, PaperStatusBadge } from "@/components/ui/badge";
 import { Card, EmptyState, Stat } from "@/components/ui/card";
+import { SubmitButton } from "@/components/ui/confirm-button";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Checkboxes, Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Table, Td } from "@/components/ui/table";
@@ -12,10 +12,26 @@ import { createPaper, updatePaperStatus } from "@/lib/actions/papers";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import { listCenters, listEditionOptions, listPapers, listThemes } from "@/lib/data";
-import { formatDate, INDEXING_LABELS, options, PAPER_STATUS_LABELS } from "@/lib/domain";
-import { ACCEPTED_STATUSES, SUBMITTED_STATUSES } from "@/lib/metrics";
+import { formatDate, INDEXING_LABELS, options, PAPER_STATUS_LABELS, type PaperStatus } from "@/lib/domain";
+import { ACCEPTED_STATUSES, wasSubmitted } from "@/lib/metrics";
 
 export const metadata: Metadata = { title: "Papers" };
+
+/** Status select plus, for indexed papers, where it is indexed. */
+function PaperStatusForm({ id, status, indexedIn }: { id: string; status: PaperStatus; indexedIn: string[] }) {
+  return (
+    <form action={updatePaperStatus.bind(null, id)} className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Select name="status" defaultValue={status} aria-label="Status" controlSize="sm" className="w-36" options={options(PAPER_STATUS_LABELS)} />
+        <SubmitButton size="sm">Update</SubmitButton>
+      </div>
+      <details open={status === "indexed" && indexedIn.length === 0}>
+        <summary className="cursor-pointer text-xs text-blue-700 hover:underline">Indexed in</summary>
+        <Checkboxes name="indexed_in" options={options(INDEXING_LABELS)} defaultValues={indexedIn} />
+      </details>
+    </form>
+  );
+}
 
 // Paper and publication tracking (SDS v3 4.14, FR-36): planned through
 // submitted, accepted, presented, published and indexed.
@@ -27,7 +43,7 @@ export default async function PapersPage({ searchParams }: PageProps<"/papers">)
   const canAdd = can(user.role, "papers:submit");
   const canManage = can(user.role, "papers:manage");
 
-  const submitted = papers.filter((p) => SUBMITTED_STATUSES.includes(p.status)).length;
+  const submitted = papers.filter((p) => wasSubmitted({ status: p.status, submittedOn: p.milestones.submitted })).length;
   const accepted = papers.filter((p) => ACCEPTED_STATUSES.includes(p.status)).length;
   const indexed = papers.filter((p) => p.status === "indexed").length;
   const joint = papers.filter((p) => p.centers.length >= 2).length;
@@ -147,7 +163,7 @@ export default async function PapersPage({ searchParams }: PageProps<"/papers">)
                     </Td>
                     <Td>
                       {mayEdit ? (
-                        <StatusForm action={updatePaperStatus.bind(null, p.id)} value={p.status} choices={options(PAPER_STATUS_LABELS)} />
+                        <PaperStatusForm id={p.id} status={p.status} indexedIn={p.indexedIn} />
                       ) : (
                         <PaperStatusBadge status={p.status} />
                       )}

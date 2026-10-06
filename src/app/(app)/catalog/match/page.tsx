@@ -22,7 +22,9 @@ export default async function MatchPage({ searchParams }: PageProps<"/catalog/ma
   const interests = profile?.research_interests ?? [];
   const useProfile = params.profile === "1";
   const text = useProfile ? interests.join(", ") : typeof params.text === "string" ? params.text : "";
-  const results = text ? recommend(text, conferences, 15) : [];
+  // Blacklisted conferences are never suggested.
+  const candidates = conferences.filter((c) => c.status !== "blacklisted");
+  const results = text ? recommend(text, candidates, 15) : [];
   const today = new Date().toISOString().slice(0, 10);
 
   return (

@@ -22,6 +22,7 @@ const input: MetricsInput = {
     { id: "p3", editionId: "e2", year: 2027, status: "accepted", area: "Data Science", centers: ["CAC", "CDSA"] },
     { id: "p4", editionId: "e2", year: 2027, status: "submitted", area: null, centers: ["CDSA"] },
     { id: "p5", editionId: "e2", year: 2027, status: "planned", area: null, centers: ["CDSA"] },
+    { id: "p6", editionId: "e2", year: 2027, status: "withdrawn", submittedOn: "2026-09-01", area: null, centers: ["CDSA"] },
   ],
   planning: [
     { editionId: "e1", year: 2027, center: "CAC", statusCode: "attended", estimatedUsd: 2500, actualUsd: 2000, fundingSourceId: "f1" },
@@ -48,7 +49,7 @@ test("Appendix G metrics, unfiltered", () => {
   const m = computeMetrics(input, { today });
   assert.deepEqual(m.upcoming.map((e) => e.id), ["e1"]);
   assert.deepEqual(m.deadlinesWithin, { 7: 1, 15: 2, 30: 3 });
-  assert.equal(m.papersSubmitted, 4);
+  assert.equal(m.papersSubmitted, 5); // includes the withdrawn paper that was submitted
   assert.equal(m.papersAccepted, 2);
   assert.deepEqual(m.acceptanceByCenter, [
     { center: "CAC", accepted: 2, rejected: 1, rate: 2 / 3 },
@@ -71,6 +72,8 @@ test("center filter and empty data", () => {
   assert.equal(m.expenditure, 3000);
   assert.equal(m.papersAccepted, 1);
   assert.deepEqual(m.acceptanceByCenter.map((a) => a.center), ["CDSA"]);
+  // Funding used only counts this center's plans.
+  assert.equal(m.fundingUtilization[0].used, 3000);
   const empty = computeMetrics({ ...input, papers: [], planning: [] }, { today });
   assert.equal(empty.expenditure, null);
   assert.equal(empty.costPerAcceptedPaper, null);

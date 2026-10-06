@@ -67,7 +67,7 @@ export async function updatePaperStatus(id: string, form: FormData): Promise<voi
     .update({
       status,
       ...(milestone && !current.data[milestone] ? { [milestone]: todayIso() } : {}),
-      ...(indexedIn.length ? { indexed_in: indexedIn } : {}),
+      indexed_in: indexedIn, // the status form always sends the full list
     })
     .eq("id", id)
     .select("id");

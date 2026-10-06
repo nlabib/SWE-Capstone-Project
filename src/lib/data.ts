@@ -742,7 +742,7 @@ export async function loadMetricsInput() {
         .gte("due_date", todayIso()),
     ),
     query((s) =>
-      s.from("papers").select("id, edition_id, status, themes(name), paper_centers(centers(code)), conference_editions!inner(year)"),
+      s.from("papers").select("id, edition_id, status, submitted_on, themes(name), paper_centers(centers(code)), conference_editions!inner(year)"),
     ),
     query((s) =>
       s
@@ -782,6 +782,7 @@ export async function loadMetricsInput() {
       editionId: p.edition_id,
       year: p.conference_editions.year,
       status: p.status,
+      submittedOn: p.submitted_on,
       area: p.themes?.name ?? null,
       centers: codes(p.paper_centers),
     })),
