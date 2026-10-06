@@ -56,7 +56,7 @@ export default async function DashboardPage() {
         description="Here's what needs attention across CAC and CDSA conferences."
         actions={
           <>
-            <ButtonLink href="/reports">
+            <ButtonLink href="/reports#export">
               <Icon name="download" />
               Export CSV
             </ButtonLink>

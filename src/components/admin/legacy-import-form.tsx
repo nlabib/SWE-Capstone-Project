@@ -5,6 +5,7 @@ import { runLegacyImport, type LegacyImportState } from "@/lib/actions/legacy-im
 import { FIELD_LABELS, fieldTarget, type Field } from "@/lib/legacy-import/columns";
 import type { ImportPlan, Outcome, RowResult } from "@/lib/legacy-import/plan";
 import { rowLogCsv } from "@/lib/legacy-import/report";
+import { FormMessage } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, Notice, Stat } from "@/components/ui/card";
@@ -72,11 +73,11 @@ export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<st
 
   return (
     <div className="space-y-4">
-      <Card title="1. Dry run">
+      <Card title="Step 1: Dry run" description="Check the file first. Nothing is saved.">
         <form action={preview} className="grid gap-4 sm:grid-cols-[2fr_1fr]">
           <input type="hidden" name="mode" value="preview" />
           <FormField label="Legacy spreadsheet" hint="The CAC conference list as .xlsx (first sheet is read) or .csv, up to 900 KB.">
-            <Input type="file" name="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
+            <Input type="file" name="file" className="file:mr-3 file:rounded-md file:border-0 file:bg-zinc-100 file:px-3 file:py-1 file:text-sm file:font-medium hover:file:bg-zinc-200" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required />
           </FormField>
           <FormField label="Default year (optional)" hint="Used only for rows with no year or dates at all. Leave blank to keep those as conferences without an edition.">
             <Input type="number" name="default_year" min={1950} max={2100} placeholder="e.g. 2026" />
@@ -90,11 +91,7 @@ export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<st
         </form>
       </Card>
 
-      {state && (
-        <p role={state.ok ? "status" : "alert"} className={`text-sm ${state.ok ? "text-emerald-700" : "text-red-700"}`}>
-          {state.message}
-        </p>
-      )}
+      {state && <FormMessage state={state} />}
 
       {plan && !plan.fatal && (
         <>
@@ -146,11 +143,11 @@ export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<st
             aside={
               <div className="flex flex-wrap items-center gap-2">
                 {(["all", "review", "rejected"] as const).map((f) => (
-                  <Button key={f} type="button" variant={filter === f ? "primary" : "secondary"} onClick={() => setFilter(f)}>
+                  <Button key={f} type="button" size="sm" variant={filter === f ? "primary" : "secondary"} aria-pressed={filter === f} onClick={() => setFilter(f)}>
                     {f === "all" ? "All" : f === "review" ? "Needs review" : "Rejected"}
                   </Button>
                 ))}
-                <Button type="button" onClick={() => downloadLog(plan, source)}>
+                <Button type="button" size="sm" onClick={() => downloadLog(plan, source)}>
                   Download CSV
                 </Button>
               </div>
@@ -185,7 +182,7 @@ export function LegacyImportForm({ deadlineLabels }: { deadlineLabels: Record<st
           </Card>
 
           {state?.mode === "preview" && previewed && (
-            <Card title="2. Import">
+            <Card title="Step 2: Import" className="border-gold-dark/50">
               {plan.writes === 0 ? (
                 <Notice>Everything in this file is already in the catalog. There is nothing to import.</Notice>
               ) : (

@@ -1,9 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge, VerificationBadge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
-import { Card } from "@/components/ui/card";
+import { Card, EmptyState } from "@/components/ui/card";
+import { Disclosure } from "@/components/ui/disclosure";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Table, Td } from "@/components/ui/table";
 import { addDeadline } from "@/lib/actions/deadlines";
@@ -15,8 +17,10 @@ import { daysUntil, formatDate, options, VERIFICATION_LABELS } from "@/lib/domai
 function DaysLeft({ days }: { days: number }) {
   if (days < 0) return <Badge>Passed</Badge>;
   const tone = days <= 7 ? "red" : days <= 30 ? "amber" : "gray";
-  return <Badge tone={tone}>{days === 0 ? "Today" : `${days} days`}</Badge>;
+  return <Badge tone={tone}>{days === 0 ? "Today" : days === 1 ? "1 day" : `${days} days`}</Badge>;
 }
+
+export const metadata: Metadata = { title: "Deadlines" };
 
 export default async function DeadlinesPage({ searchParams }: PageProps<"/deadlines">) {
   await connection(); // days remaining depend on today's date
@@ -32,32 +36,48 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
   ]);
   const deadlineAlerts = alerts.filter((a) => a.kind === "deadline");
 
+  const canEdit = can(user.role, "deadlines:edit");
+  const pill = (active: boolean) =>
+    `rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+      active ? "bg-ink text-white shadow-xs" : "text-zinc-600 hover:bg-zinc-100 hover:text-ink"
+    }`;
+
   return (
     <>
-      <PageHeader title="Deadlines & Alerts" description="Every deadline type for every edition, with in-app reminder windows." />
+      <PageHeader
+        title="Deadlines & alerts"
+        description="Every deadline for every edition, with how long is left. Reminders go out as each one gets close."
+      />
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
         <Card
-          title="Edition Deadlines"
+          title="Edition deadlines"
           aside={
-            <Link href={showPast ? "/deadlines" : "/deadlines?past=1"} className="text-sm text-blue-700 hover:underline">
-              {showPast ? "Upcoming only" : "Include past"}
-            </Link>
+            <nav aria-label="Which deadlines" className="flex rounded-lg border border-line bg-zinc-50 p-0.5">
+              <Link href="/deadlines" className={pill(!showPast)} aria-current={!showPast ? "true" : undefined}>
+                Upcoming
+              </Link>
+              <Link href="/deadlines?past=1" className={pill(showPast)} aria-current={showPast ? "true" : undefined}>
+                All
+              </Link>
+            </nav>
           }
         >
           {deadlines.length === 0 ? (
-            <p className="text-sm text-muted">No {showPast ? "" : "upcoming "}deadlines recorded.</p>
+            <EmptyState icon="calendar" title={showPast ? "No deadlines recorded" : "No upcoming deadlines"}>
+              {canEdit ? "Add one with the form on this page." : "Deadlines appear here once an admin records them."}
+            </EmptyState>
           ) : (
-            <Table head={["Edition", "Deadline type", "Date", "Days left", "Center", "Verification"]}>
+            <Table head={["Deadline", "Date", "Time left", "Center", "Verification"]} minWidth={600}>
               {deadlines.map((d) => (
                 <tr key={d.id}>
                   <Td>
-                    <Link href={`/catalog/${d.conferenceId}`} className="text-blue-700 hover:underline">
+                    <span className="block font-medium text-ink">{d.type}</span>
+                    <Link href={`/catalog/${d.conferenceId}`} className="text-sm text-blue-700 hover:underline">
                       {d.edition}
                     </Link>
                   </Td>
-                  <Td>{d.type}</Td>
-                  <Td>{formatDate(d.dueDate)}</Td>
+                  <Td className="whitespace-nowrap">{formatDate(d.dueDate)}</Td>
                   <Td>
                     <DaysLeft days={daysUntil(d.dueDate)} />
                   </Td>
@@ -71,21 +91,51 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
           )}
         </Card>
 
-        <div className="space-y-4">
-          <Card title="Recent Alerts" aside={<span className="text-xs text-muted">Daily scan</span>}>
+        <div className="min-w-0 space-y-4">
+          {canEdit && (
+            <Disclosure title="Add a deadline" description="Registration, submission, travel approval and so on." defaultOpen={deadlines.length === 0}>
+              {editions.length === 0 ? (
+                <EmptyState icon="calendar" title="No editions yet" compact>
+                  Add a conference edition in the catalog first.
+                </EmptyState>
+              ) : (
+                <ActionForm action={addDeadline} submitLabel="Add deadline">
+                  <Field label="Edition" required>
+                    <Select name="edition_id" required options={editions} />
+                  </Field>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Deadline type" required>
+                      <Select name="deadline_type" required options={types.map((t) => ({ value: t.code, label: t.label }))} />
+                    </Field>
+                    <Field label="Date" required>
+                      <Input name="due_date" type="date" required />
+                    </Field>
+                    <Field label="Center">
+                      <Select name="center_id" placeholder="All centers" options={centers.map((c) => ({ value: c.id, label: c.code }))} />
+                    </Field>
+                    <Field label="Verification">
+                      <Select name="verification_status" defaultValue="unverified" options={options(VERIFICATION_LABELS)} />
+                    </Field>
+                  </div>
+                </ActionForm>
+              )}
+            </Disclosure>
+          )}
+
+          <Card title="Recent alerts" description="Raised by the daily scan when a deadline enters a reminder window.">
             {recentAlerts.length === 0 ? (
-              <p className="text-sm text-muted">No alerts yet. The daily scan raises one when a deadline enters a reminder window.</p>
+              <EmptyState icon="inbox" title="No alerts yet" compact />
             ) : (
-              <ul className="space-y-2 text-sm">
+              <ul className="-my-2 divide-y divide-line text-sm">
                 {recentAlerts.map((a) => (
-                  <li key={a.id}>
+                  <li key={a.id} className="py-2.5">
                     <Link href={`/catalog/${a.conference_id}`} className="font-medium text-blue-700 hover:underline">
                       {a.title}
                     </Link>
-                    <span className="block text-muted">
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
                       {a.due_date ? (
                         <>
-                          {formatDate(a.due_date)} · <DaysLeft days={daysUntil(a.due_date)} /> · {a.centers?.code ?? "All centers"}
+                          {formatDate(a.due_date)} <DaysLeft days={daysUntil(a.due_date)} /> {a.centers?.code ?? "All centers"}
                         </>
                       ) : (
                         a.detail
@@ -97,15 +147,15 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
             )}
           </Card>
 
-          <Card title="Alert Windows" aside={<span className="text-xs text-muted">In-app and email</span>}>
+          <Card title="Reminder windows" description="Shown in the app, and emailed to the deadline owner and admins.">
             {deadlineAlerts.length === 0 ? (
-              <p className="text-sm text-muted">No reminder windows configured.</p>
+              <EmptyState icon="clock" title="No reminder windows configured" compact />
             ) : (
-              <ul className="space-y-2 text-sm">
+              <ul className="-my-2 divide-y divide-line text-sm">
                 {deadlineAlerts.map((a) => (
-                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <span>
-                      <span className="font-medium">{a.name}</span>
+                      <span className="font-medium text-ink">{a.name}</span>
                       <span className="block text-muted">
                         {[...a.reminder_days].sort((x, y) => y - x).join(" / ")} days before · {a.centers?.code ?? "All centers"}
                       </span>
@@ -115,37 +165,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
                 ))}
               </ul>
             )}
-            <p className="mt-3 text-xs text-muted">
-              Alerts show the conference, deadline type and date, days remaining, and the responsible center. The
-              deadline owner and admins also get them by email.
-            </p>
           </Card>
-
-          {can(user.role, "deadlines:edit") && (
-            <Card title="Add Deadline">
-              {editions.length === 0 ? (
-                <p className="text-sm text-muted">Add a conference edition in the catalog first.</p>
-              ) : (
-                <ActionForm action={addDeadline} submitLabel="Add Deadline">
-                  <Field label="Edition">
-                    <Select name="edition_id" required options={editions} />
-                  </Field>
-                  <Field label="Deadline type">
-                    <Select name="deadline_type" required options={types.map((t) => ({ value: t.code, label: t.label }))} />
-                  </Field>
-                  <Field label="Date">
-                    <Input name="due_date" type="date" required />
-                  </Field>
-                  <Field label="Center">
-                    <Select name="center_id" placeholder="All centers" options={centers.map((c) => ({ value: c.id, label: c.code }))} />
-                  </Field>
-                  <Field label="Verification">
-                    <Select name="verification_status" defaultValue="unverified" options={options(VERIFICATION_LABELS)} />
-                  </Field>
-                </ActionForm>
-              )}
-            </Card>
-          )}
         </div>
       </div>
     </>
