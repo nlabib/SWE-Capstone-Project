@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardLink } from "@/components/ui/card";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
@@ -111,6 +111,8 @@ export default async function AdminPage() {
         <Tool href="/admin/lists" icon="list" title="Lists" text="Themes, planning statuses and deadline types." />
         <Tool href="/admin/notifications" icon="mail" title="Alerts & report emails" text="Preview, run now, and see what went out." />
         <Tool href="/admin/import" icon="upload" title="Import legacy list" text="Load the CAC spreadsheet into the catalog." />
+        <Tool href="/admin/settings" icon="settings" title="Criteria & alerts" text="Selection criteria and weights, alert reminder windows." />
+        <Tool href="/admin/audit" icon="history" title="Change history" text="Who added, changed or removed key records, and when." />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -169,13 +171,14 @@ export default async function AdminPage() {
         <Vocabulary title="Deadline types" items={deadlineTypes.map((d) => d.label)} editHref="/admin/lists#deadline_types" />
         <Vocabulary
           title="Alert windows"
+          editHref="/admin/settings#alerts"
           items={alerts.map((a) =>
             a.kind === "deadline"
               ? `${a.name}: ${[...a.reminder_days].sort((x, y) => y - x).join("/")} days`
               : `${a.name}: on add${a.is_enabled ? "" : " (off)"}`,
           )}
         />
-        <Card title="Selection criteria" className="lg:col-span-2">
+        <Card title="Selection criteria" className="lg:col-span-2" aside={<CardLink href="/admin/settings#criteria">Edit</CardLink>}>
           <ul className="grid gap-x-10 gap-y-1 text-sm sm:grid-cols-2">
             {criteria.map((c) => (
               <li key={c.id} className="flex justify-between gap-2 border-b border-line py-1">

@@ -13,6 +13,7 @@ import { Table, Td } from "@/components/ui/table";
 import { saveEvaluation, saveFundingSource, savePlanningRecord } from "@/lib/actions/planning";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
+import { budgetSummary } from "@/lib/budget";
 import { compareCosts, type Requirements } from "@/lib/costs";
 import {
   listCenters,
@@ -81,6 +82,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   // CAC and CDSA get side-by-side assessments; CCSE is broader interest.
   const evalCenters = centers.filter((c) => c.code !== "CCSE");
   const noEditions = editions.length === 0;
+  const summary = budgetSummary(records);
   const budgetTotal = records
     .filter((r) => r.statusCode !== "not_attending")
     .reduce((sum, r) => sum + spend({ actualUsd: r.actualUsd, estimatedUsd: r.totalUsd }), 0);
@@ -204,6 +206,39 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
             </Table>
           )}
         </Card>
+
+        {summary.rows.length > 0 && (
+          <Card
+            id="budget-summary"
+            title="Budget by center and period"
+            description="USD. Expected uses the actual cost once a trip is recorded, otherwise the estimate. Excludes “Not Attending”. Records without a budget period count under their edition's year."
+          >
+            <Table head={["Period", "Center", "Records", "Attendees", "Estimated", "Actual so far", "Expected"]} minWidth={720}>
+              {summary.rows.map((row) => (
+                <tr key={`${row.center}-${row.period}`}>
+                  <Td>{row.period}</Td>
+                  <Td>{row.center}</Td>
+                  <Td className="tabular-nums">{row.records}</Td>
+                  <Td className="tabular-nums">{row.attendees}</Td>
+                  <Td className="tabular-nums">{formatMoney(row.estimatedUsd)}</Td>
+                  <Td className="tabular-nums">{row.actualUsd > 0 ? formatMoney(row.actualUsd) : "—"}</Td>
+                  <Td className="font-semibold tabular-nums">{formatMoney(row.expectedUsd)}</Td>
+                </tr>
+              ))}
+              {summary.byCenter.map((row) => (
+                <tr key={`center-${row.center}`} className="bg-zinc-50">
+                  <Td>All periods</Td>
+                  <Td className="font-medium">{row.center}</Td>
+                  <Td className="tabular-nums">{row.records}</Td>
+                  <Td className="tabular-nums">{row.attendees}</Td>
+                  <Td className="tabular-nums">{formatMoney(row.estimatedUsd)}</Td>
+                  <Td className="tabular-nums">{row.actualUsd > 0 ? formatMoney(row.actualUsd) : "—"}</Td>
+                  <Td className="font-semibold tabular-nums">{formatMoney(row.expectedUsd)}</Td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+        )}
 
         {canEdit && !noEditions && (
           <Disclosure

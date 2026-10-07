@@ -7,6 +7,7 @@ import { Constants } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { all, amount, date, dbMessage, fail, FormError, handle, integer, list, oneOf, ok, text, url, type FormState } from "@/lib/forms";
 import { ELIGIBILITY_LABELS, INDEXING_SERVICES } from "@/lib/domain";
+import { findDuplicates } from "@/lib/duplicates";
 
 const INFO_STATUSES = Constants.public.Enums.information_status;
 const FORMATS = Constants.public.Enums.conference_format;
@@ -44,6 +45,23 @@ function conferenceFields(form: FormData) {
 }
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+/** A message naming likely duplicates, or null (SCRUM-34). */
+async function duplicateWarning(
+  supabase: Supabase,
+  fields: { name: string; acronym: string | null; official_website: string | null },
+  excludeId?: string,
+) {
+  const { data, error } = await supabase
+    .from("conferences")
+    .select("id, name, acronym, official_domain")
+    .is("deleted_at", null);
+  if (error) return null; // never block a save on the check itself
+  const matches = findDuplicates({ name: fields.name, acronym: fields.acronym, website: fields.official_website }, data, excludeId);
+  if (matches.length === 0) return null;
+  const list = matches.slice(0, 3).map((m) => `${m.name} (${m.reason})`).join("; ");
+  return `This looks like a conference already in the catalog: ${list}. Open that one and add a new edition instead, or tick "This is a different conference" and save again.`;
+}
 
 /** Replace a conference's themes and center interests with the form's picks. */
 async function saveLinks(supabase: Supabase, conferenceId: string, form: FormData) {
@@ -108,7 +126,12 @@ export async function createConference(_: FormState, form: FormData): Promise<Fo
   return handle(async () => {
     await requirePermission("catalog:edit");
     const supabase = await createClient();
-    const { data, error } = await supabase.from("conferences").insert(conferenceFields(form)).select("id").single();
+    const fields = conferenceFields(form);
+    if (form.get("allow_duplicate") !== "on") {
+      const warning = await duplicateWarning(supabase, fields);
+      if (warning) return fail(warning);
+    }
+    const { data, error } = await supabase.from("conferences").insert(fields).select("id").single();
     if (error) return fail(dbMessage(error));
 
     const linkError = await saveLinks(supabase, data.id, form);
@@ -132,7 +155,16 @@ export async function updateConference(id: string, _: FormState, form: FormData)
   return handle(async () => {
     await requirePermission("catalog:edit");
     const supabase = await createClient();
-    const { error } = await supabase.from("conferences").update(conferenceFields(form)).eq("id", id);
+    const fields = conferenceFields(form);
+    if (form.get("allow_duplicate") !== "on") {
+      // Only re-check when the identity changed, so long-standing look-alikes don't block every edit.
+      const { data: before } = await supabase.from("conferences").select("name, acronym, official_website").eq("id", id).maybeSingle();
+      const changed =
+        !before || before.name !== fields.name || before.acronym !== fields.acronym || before.official_website !== fields.official_website;
+      const warning = changed ? await duplicateWarning(supabase, fields, id) : null;
+      if (warning) return fail(warning);
+    }
+    const { error } = await supabase.from("conferences").update(fields).eq("id", id);
     if (error) return fail(dbMessage(error));
     const linkError = await saveLinks(supabase, id, form);
     if (linkError) return fail(dbMessage(linkError));

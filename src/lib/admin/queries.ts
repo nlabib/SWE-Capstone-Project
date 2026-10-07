@@ -52,3 +52,41 @@ export async function countPendingUsers() {
   if (error) throw new Error(error.message);
   return count ?? 0;
 }
+
+export async function listAllCriteria() {
+  const supabase = await createClient();
+  return run(
+    supabase
+      .from("evaluation_criteria")
+      .select("id, name, description, center_id, weight, sort_order, is_active")
+      .order("sort_order")
+      .order("name"),
+  );
+}
+
+export async function listAllAlertConfigurations() {
+  const supabase = await createClient();
+  return run(
+    supabase
+      .from("alert_configurations")
+      .select("id, name, kind, reminder_days, center_id, theme_id, deadline_type, is_enabled")
+      .order("kind")
+      .order("name"),
+  );
+}
+
+export const AUDIT_PAGE_SIZE = 50;
+
+/** Audit log rows, newest first, optionally for one table or one record. */
+export async function listAuditLog({ table, record, page = 0 }: { table?: string; record?: string; page?: number }) {
+  const supabase = await createClient();
+  let q = supabase
+    .from("audit_log")
+    .select("id, actor_id, table_name, record_id, action, changed_fields, created_at, profiles(full_name, email)")
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(page * AUDIT_PAGE_SIZE, page * AUDIT_PAGE_SIZE + AUDIT_PAGE_SIZE);
+  if (table) q = q.eq("table_name", table);
+  if (record) q = q.eq("record_id", record);
+  return run(q);
+}

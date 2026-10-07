@@ -133,6 +133,12 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
                 Evaluate &amp; plan
               </ButtonLink>
             )}
+            {can(user.role, "admin:manage") && (
+              <ButtonLink href={`/admin/audit?record=${c.id}`}>
+                <Icon name="history" />
+                History
+              </ButtonLink>
+            )}
             {canEdit && (
               <ButtonLink href={`/catalog/${c.id}/edit`} variant="primary">
                 <Icon name="edit" />

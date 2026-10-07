@@ -22,6 +22,8 @@ Users sign in with email and password (Supabase Auth). Anyone can request an acc
 
 Admins edit themes, planning statuses and deadline types on **Admin > Lists**. Items are retired rather than deleted, because existing records still refer to them.
 
+**Admin > Criteria & alerts** edits the selection criteria (weights stay blank until the sponsor sets them) and the alert reminder windows the daily job reads. **Admin > Change history** shows the `audit_log`: who added, changed or removed key records and when, filterable by record type or a single record (a conference page's History button opens its own). Adding or renaming a conference warns when the name, acronym or website matches one already in the catalog; ticking "This is a different conference" saves anyway.
+
 Roles come from the SDS (FR-24) and are stored in `public.profiles.role`:
 
 - `admin`: Program Coordinator / Administrator, full access.

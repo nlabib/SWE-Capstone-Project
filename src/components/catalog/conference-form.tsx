@@ -75,6 +75,13 @@ export async function ConferenceForm({
           <Field label="General description" className="sm:col-span-2">
             <Textarea name="description" defaultValue={defaults.description ?? ""} />
           </Field>
+          <div className="sm:col-span-2">
+            <Checkbox
+              name="allow_duplicate"
+              label="This is a different conference"
+              hint="Only tick this if saving warned about a look-alike that is really a separate conference."
+            />
+          </div>
         </div>
       </FormSection>
 
