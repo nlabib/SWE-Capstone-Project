@@ -69,12 +69,13 @@ Reviewers (admin, research office, coordinator) approve on `/discover/review/<id
 
 Pushes to `main` deploy to production on Vercel; other branches get preview deployments. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Vercel project's environment variables. Never commit `.env.local` or the Supabase service role key.
 
-## Scheduled jobs: deadline alerts and director reports
+## Scheduled jobs: deadline alerts, director reports and site rechecks
 
-Two Vercel Cron jobs (see `vercel.json`) call protected route handlers once a day:
+Three Vercel Cron jobs (see `vercel.json`) call protected route handlers once a day:
 
 - `/api/cron/deadline-alerts` (12:00 UTC) raises in-app alerts when a deadline enters a reminder window from `alert_configurations` (default 90/60/30/14/7 days) and when a new conference is added for a center. Each alert fires once (`alert_events.dedupe_key`). The deadline owner and admins get a digest email; new-conference notices go to members of the interested centers.
-- `/api/cron/director-reports` (13:00 UTC) sends every `report_subscriptions` row that is due, with the CSV attached, then schedules the next one from its frequency (weekly by default; the cadence is still a sponsor decision).
+- `/api/cron/site-recheck` (11:00 UTC) rechecks up to 12 official conference websites not checked in 30 days, through the same intake pipeline as Discover. New details become a pending submission in the review queue; a site that matches the catalog or can't be loaded is closed with a note. Conference pages show when the site was last checked. No email.
+- `/api/cron/director-reports` (13:00 UTC) sends every `report_subscriptions` row that is due, with the CSV attached, then schedules the next one from its frequency (weekly by default; the cadence is still a sponsor decision). Each report opens with headline sponsor metrics for its center and the current year (papers accepted, expenditure, cost per accepted paper, participation, joint activity), and attaches a metrics CSV when CSVs are on.
 
 Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (Resend by default). Set these in Vercel (see `.env.example`):
 

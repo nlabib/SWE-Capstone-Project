@@ -154,7 +154,34 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           <dl className="grid gap-4 sm:grid-cols-2">
             <Detail label="Acronym" value={c.acronym} />
             <Detail label="Organizer" value={c.organizer} />
-            <Detail label="Official website" value={<ExternalLink href={c.official_website} />} />
+            <Detail
+              label="Official website"
+              value={
+                c.official_website && (
+                  <>
+                    <ExternalLink href={c.official_website} />
+                    {extras.lastSiteCheck && (
+                      <span className="mt-0.5 block text-xs text-muted">
+                        Last checked {formatDate(extras.lastSiteCheck.created_at)}
+                        {extras.lastSiteCheck.status === "pending" ? (
+                          <>
+                            {" "}
+                            ·{" "}
+                            <a href={`/discover/review/${extras.lastSiteCheck.id}`} className="text-blue-700 hover:underline">
+                              new details waiting for review
+                            </a>
+                          </>
+                        ) : extras.lastSiteCheck.review_notes?.startsWith("Checked automatically") ? (
+                          " · matched the catalog"
+                        ) : extras.lastSiteCheck.review_notes?.startsWith("Automatic recheck couldn't") ? (
+                          " · the site couldn't be loaded"
+                        ) : null}
+                      </span>
+                    )}
+                  </>
+                )
+              }
+            />
             <Detail label="Recurring" value={c.is_recurring ? "Recurring" : "One-time"} />
             <Detail label="Audience" value={c.audience} />
             <Detail label="Orientation" value={c.orientation} />

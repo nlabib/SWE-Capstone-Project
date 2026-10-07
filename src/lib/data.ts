@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
 import { todayIso, type InformationStatus } from "./domain";
+import { fetchMetricsInput } from "./metrics-input";
 
 // Read layer for the pages. Row level security decides what each role can
 // see; these functions only shape the rows. A failed query throws, which the
@@ -576,7 +577,7 @@ export async function listSearchableConferences(includeInactive = false) {
 
 /** v3 extras for the conference page: fees, quality check, papers, people going. */
 export async function getConferenceExtras(conferenceId: string, editionIds: string[]) {
-  const [check, fees, papers, participation, activities] = await Promise.all([
+  const [check, fees, papers, participation, activities, siteChecks] = await Promise.all([
     query((s) =>
       s
         .from("conference_quality_checks")
@@ -617,8 +618,18 @@ export async function getConferenceExtras(conferenceId: string, editionIds: stri
           s.from("joint_activities").select("id, edition_id, kind, title, status").in("edition_id", editionIds),
         )
       : Promise.resolve([]),
+    // The latest website check, by a reviewer or the scheduled recheck (SCRUM-41).
+    query((s) =>
+      s
+        .from("intake_submissions")
+        .select("id, created_at, status, review_notes")
+        .eq("conference_id", conferenceId)
+        .not("submitted_url", "is", null)
+        .order("created_at", { ascending: false })
+        .limit(1),
+    ),
   ]);
-  return { check, fees, papers, participation, activities };
+  return { check, fees, papers, participation, activities, lastSiteCheck: siteChecks[0] ?? null };
 }
 
 export const listProfilesForPicking = cache(() =>
@@ -759,99 +770,7 @@ export async function listCalendarEntries() {
 
 /** Everything the metrics dashboard needs, shaped for computeMetrics (FR-40). */
 export async function loadMetricsInput() {
-  const [editions, deadlines, papers, planning, funding, participation, activities, outcomes] = await Promise.all([
-    query((s) =>
-      s
-        .from("conference_editions")
-        .select("id, year, start_date, conferences!inner(name, acronym, status, deleted_at, conference_center_interests(centers(code)))")
-        .is("deleted_at", null)
-        .is("conferences.deleted_at", null),
-    ),
-    query((s) =>
-      s
-        .from("deadlines")
-        .select("due_date, centers(code), conference_editions!inner(deleted_at, conferences!inner(conference_center_interests(centers(code))))")
-        .is("conference_editions.deleted_at", null)
-        .gte("due_date", todayIso()),
-    ),
-    query((s) =>
-      s.from("papers").select("id, edition_id, status, submitted_on, themes(name), paper_centers(centers(code)), conference_editions!inner(year)"),
-    ),
-    query((s) =>
-      s
-        .from("planning_records")
-        .select("edition_id, estimated_total_usd, actual_total_usd, funding_source_id, planning_statuses(code), centers(code), conference_editions!inner(year, deleted_at)")
-        .is("conference_editions.deleted_at", null),
-    ),
-    query((s) => s.from("funding_sources").select("id, name, limit_amount").eq("is_active", true).order("name")),
-    query((s) =>
-      s.from("participation_requests").select("person_id, edition_id, member_type, status, centers(code), conference_editions!inner(year)"),
-    ),
-    query((s) =>
-      s.from("joint_activities").select("edition_id, status, joint_activity_centers(centers(code)), conference_editions(year)"),
-    ),
-    query((s) =>
-      s
-        .from("outcome_reports")
-        .select("edition_id, research_leads, partnership_opportunities, student_opportunities, centers(code), conference_editions!inner(year)"),
-    ),
-  ]);
-  const has = (v: string | null) => !!v?.trim();
-  return {
-    editions: editions.map((e) => ({
-      id: e.id,
-      label: editionName(e.conferences, e.year),
-      year: e.year,
-      startDate: e.start_date,
-      blacklisted: e.conferences.status === "blacklisted",
-      centers: codes(e.conferences.conference_center_interests),
-    })),
-    deadlines: deadlines.map((d) => ({
-      dueDate: d.due_date,
-      centers: d.centers ? [d.centers.code] : codes(d.conference_editions.conferences.conference_center_interests),
-    })),
-    papers: papers.map((p) => ({
-      id: p.id,
-      editionId: p.edition_id,
-      year: p.conference_editions.year,
-      status: p.status,
-      submittedOn: p.submitted_on,
-      area: p.themes?.name ?? null,
-      centers: codes(p.paper_centers),
-    })),
-    planning: planning.map((p) => ({
-      editionId: p.edition_id,
-      year: p.conference_editions.year,
-      center: p.centers?.code ?? "—",
-      statusCode: p.planning_statuses?.code ?? "",
-      estimatedUsd: p.estimated_total_usd,
-      actualUsd: p.actual_total_usd,
-      fundingSourceId: p.funding_source_id,
-    })),
-    fundingSources: funding.map((f) => ({ id: f.id, name: f.name, limit: f.limit_amount })),
-    participation: participation.map((p) => ({
-      personId: p.person_id,
-      editionId: p.edition_id,
-      year: p.conference_editions.year,
-      center: p.centers?.code ?? "—",
-      memberType: p.member_type,
-      status: p.status,
-    })),
-    jointActivities: activities.map((a) => ({
-      editionId: a.edition_id,
-      year: a.conference_editions?.year ?? null,
-      status: a.status,
-      centers: codes(a.joint_activity_centers),
-    })),
-    outcomes: outcomes.map((o) => ({
-      editionId: o.edition_id,
-      year: o.conference_editions.year,
-      center: o.centers?.code ?? null,
-      researchLeads: has(o.research_leads),
-      partnerships: has(o.partnership_opportunities),
-      studentOpportunities: has(o.student_opportunities),
-    })),
-  };
+  return fetchMetricsInput(await db());
 }
 
 /** Editions with requirements and best-known cost, for the cost comparison (FR-35). */

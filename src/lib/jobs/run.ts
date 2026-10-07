@@ -2,11 +2,12 @@ import { timingSafeEqual } from "node:crypto";
 import type { Json } from "@/lib/supabase/database.types";
 import type { Db } from "./alerts";
 
-export type JobName = "deadline_alerts" | "director_reports";
+export type JobName = "deadline_alerts" | "director_reports" | "site_recheck";
 
 export const JOB_LABELS: Record<JobName, string> = {
   deadline_alerts: "Deadline alerts and new-conference notices",
   director_reports: "Director report emails",
+  site_recheck: "Recheck conference websites",
 };
 
 /** What the scheduled jobs need, for the Admin status card. Never exposes values. */
