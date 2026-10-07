@@ -8,7 +8,7 @@ import { Card, EmptyState, Notice } from "@/components/ui/card";
 import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { approveSubmission, pullSubmission, rejectSubmission } from "@/lib/actions/intake";
+import { approveSubmission, closeSubmissionUnchanged, pullSubmission, rejectSubmission } from "@/lib/actions/intake";
 import { requirePermission } from "@/lib/auth/session";
 import { getSubmissionReview, listDeadlineTypes } from "@/lib/data";
 import { formatDate, FORMAT_LABELS, INFORMATION_STATUS_LABELS, options } from "@/lib/domain";
@@ -74,7 +74,21 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
             <Notice tone="warn">The page couldn&apos;t be read: {problem.slice(0, 300)}</Notice>
           )}
 
-          {pending && suggestions.length === 0 ? (
+          {pending && suggestions.length === 0 && source && submission.conference_id ? (
+            <Card title={title}>
+              <EmptyState icon="checkCircle" title="Nothing new on the page">
+                Everything the page lists already matches the catalog. Mark it checked to confirm the source and close this submission.
+              </EmptyState>
+              <ActionForm
+                action={closeSubmissionUnchanged.bind(null, submission.id)}
+                submitLabel="Mark checked, nothing to change"
+                pendingLabel="Saving…"
+                className="mt-4 flex justify-center"
+              >
+                {null}
+              </ActionForm>
+            </Card>
+          ) : pending && suggestions.length === 0 ? (
             <Card title={title}>
               <EmptyState icon="sparkles" title="No candidate values yet">
                 Pull the page to read its dates, place and deadlines, or add the conference by hand.

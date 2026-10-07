@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/auth/roles";
 import { requirePermission } from "@/lib/auth/session";
-import { approveCandidates, IntakeProblem, pullCandidates } from "@/lib/intake/pipeline";
+import { approveCandidates, closeUnchanged, IntakeProblem, pullCandidates } from "@/lib/intake/pipeline";
 import { Constants } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { dbMessage, fail, FormError, handle, ok, oneOf, text, url, type FormState } from "@/lib/forms";
@@ -115,6 +115,24 @@ export async function approveSubmission(submissionId: string, _: FormState, form
         reviewerId: user.id,
       });
       conferenceId = r.conferenceId;
+    } catch (err) {
+      if (err instanceof IntakeProblem) return fail(err.message);
+      throw err;
+    }
+    return undefined;
+  });
+  if (result) return result;
+  revalidatePath("/", "layout");
+  redirect(`/catalog/${conferenceId!}`);
+}
+
+/** The page matched the catalog: confirm the source and close the submission. */
+export async function closeSubmissionUnchanged(submissionId: string): Promise<FormState> {
+  let conferenceId: string;
+  const result = await handle(async () => {
+    const user = await requirePermission("extraction:review");
+    try {
+      conferenceId = (await closeUnchanged(await createClient(), submissionId, user.id)).conferenceId;
     } catch (err) {
       if (err instanceof IntakeProblem) return fail(err.message);
       throw err;

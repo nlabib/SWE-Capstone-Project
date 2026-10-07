@@ -174,6 +174,9 @@ test("recorded values are only replaced on purpose, and never when the record mo
   assert.equal(writeCheck({ accepted: true, currentAtExtraction: "2027-05-14", currentNow: "2027-05-14" }), "write");
   assert.equal(writeCheck({ accepted: true, currentAtExtraction: null, currentNow: "Atlanta" }), "stale");
   assert.equal(writeCheck({ accepted: true, currentAtExtraction: 2027, currentNow: "2027" }), "write");
+  // A retry after an approval that stopped part way finds its own value there.
+  assert.equal(writeCheck({ accepted: true, currentAtExtraction: null, currentNow: "Atlanta", writing: "Atlanta" }), "write");
+  assert.equal(writeCheck({ accepted: true, currentAtExtraction: null, currentNow: "Atlanta", writing: "Boston" }), "stale");
   assert.equal(sameValue("https://icse.org/2027/", "https://icse.org/2027"), true);
   assert.equal(sameValue("https://icse.org/", "https://icse.org"), true);
   assert.equal(sameValue("", null), true);

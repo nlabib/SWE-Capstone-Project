@@ -81,15 +81,20 @@ export type ReviewDecision = {
   currentAtExtraction: unknown;
   /** What the catalog holds now. */
   currentNow: unknown;
+  /** The value about to be written, when known. */
+  writing?: unknown;
 };
 
 /**
  * Whether an accepted value may be written (no silent overwrites, SCRUM-44).
  * "stale" means someone changed the record after the value was extracted, so
- * the reviewer compared against something that is no longer there.
+ * the reviewer compared against something that is no longer there. A record
+ * that already holds the value being written isn't stale: that is what a
+ * retry finds after an approval that stopped part way.
  */
 export function writeCheck(d: ReviewDecision): "write" | "skip" | "stale" {
   if (!d.accepted) return "skip";
+  if (d.writing !== undefined && d.currentNow != null && sameValue(d.writing, d.currentNow)) return "write";
   if (!sameValue(d.currentAtExtraction, d.currentNow)) return "stale";
   return "write";
 }

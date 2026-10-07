@@ -124,6 +124,7 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
         last_checked_at: new Date().toISOString(),
         verification_status: "unverified",
         metadata: {
+          submission_id: submission.id,
           submitted_url: url,
           http_status: page.status,
           content_type: page.contentType,
@@ -181,7 +182,7 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
       .eq("id", submission.id),
   );
 
-  return { found: rows.length, unchanged, host: hostOf(page.url), matched: conference?.name ?? null };
+  return { found: rows.length, unchanged, host: hostOf(page.url), matched: conference?.name ?? null, sourceId: source.id };
 }
 
 export type ApproveInput = {
@@ -258,7 +259,9 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
 
   const stale: string[] = [];
   const check = (s: (typeof suggestions)[number], now: unknown) => {
-    if (writeCheck({ accepted: true, currentAtExtraction: s.current_value, currentNow: now }) === "stale") stale.push(label(s));
+    if (writeCheck({ accepted: true, currentAtExtraction: s.current_value, currentNow: now, writing: chosen.get(s.id) }) === "stale") {
+      stale.push(label(s));
+    }
   };
   for (const s of of("conferences")) check(s, (conference as Record<string, unknown> | null)?.[s.field_name]);
   for (const s of of("conference_editions")) check(s, (edition as Record<string, unknown> | null)?.[s.field_name]);
@@ -292,6 +295,9 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
         .select("id")
         .single(),
     ).id;
+    // Recorded straight away so a retry after a later failure updates this
+    // conference instead of adding it twice.
+    must(await supabase.from("intake_submissions").update({ conference_id: conferenceId }).eq("id", submission.id));
   }
 
   const sourceId = suggestions.find((s) => s.source_evidence_id)?.source_evidence_id ?? null;
@@ -322,6 +328,7 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
           .select("id")
           .single(),
       ).id;
+      must(await supabase.from("intake_submissions").update({ edition_id: editionId }).eq("id", submission.id));
     }
   }
 
@@ -395,4 +402,52 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
   );
 
   return { conferenceId: conferenceId!, written: accepted.length };
+}
+
+/**
+ * Close a submission whose page matched the catalog: nothing to approve, but
+ * the reviewer confirms the source, which is linked and marked verified.
+ */
+export async function closeUnchanged(supabase: Supabase, submissionId: string, reviewerId: string) {
+  const submission = must(
+    await supabase.from("intake_submissions").select("id, status, conference_id, edition_id").eq("id", submissionId).maybeSingle(),
+  );
+  if (!submission) throw new IntakeProblem("That submission no longer exists.");
+  if (submission.status !== "pending") throw new IntakeProblem("That submission has already been reviewed.");
+  const waiting = must(
+    await supabase.from("extraction_suggestions").select("id").eq("submission_id", submissionId).eq("status", "pending").limit(1),
+  );
+  if (waiting.length) throw new IntakeProblem("There are still extracted values to review on this page.");
+  if (!submission.conference_id) throw new IntakeProblem("This page isn't matched to a catalog conference. Add it by hand or reject it.");
+
+  const now = new Date().toISOString();
+  const latest = must(
+    await supabase
+      .from("source_evidence")
+      .select("id")
+      .eq("metadata->>submission_id", submissionId)
+      .order("created_at", { ascending: false })
+      .limit(1),
+  )[0];
+  if (latest) {
+    must(
+      await supabase
+        .from("source_evidence")
+        .update({
+          conference_id: submission.conference_id,
+          edition_id: submission.edition_id,
+          verification_status: "verified",
+          verified_by: reviewerId,
+          verified_at: now,
+        })
+        .eq("id", latest.id),
+    );
+  }
+  must(
+    await supabase
+      .from("intake_submissions")
+      .update({ status: "approved", reviewed_by: reviewerId, reviewed_at: now, review_notes: "Checked: the page matches the catalog." })
+      .eq("id", submissionId),
+  );
+  return { conferenceId: submission.conference_id };
 }

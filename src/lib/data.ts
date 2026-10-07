@@ -408,7 +408,15 @@ export async function getSubmissionReview(id: string) {
           .select("id, url, title, source_type, verification_status, last_checked_at, verified_at, metadata")
           .in("id", sourceIds),
       )
-    : [];
+    : // Nothing left to review: the latest check of this submission's page.
+      await query((s) =>
+        s
+          .from("source_evidence")
+          .select("id, url, title, source_type, verification_status, last_checked_at, verified_at, metadata")
+          .eq("metadata->>submission_id", id)
+          .order("created_at", { ascending: false })
+          .limit(1),
+      );
   return { submission, suggestions, source: sources[0] ?? null };
 }
 

@@ -144,6 +144,12 @@ export async function createConference(_: FormState, form: FormData): Promise<Fo
         .from("intake_submissions")
         .update({ status: "approved", conference_id: data.id, reviewed_at: new Date().toISOString() })
         .eq("id", submissionId);
+      // Values pulled from the page weren't used; take them out of review.
+      await supabase
+        .from("extraction_suggestions")
+        .update({ status: "rejected", reviewed_at: new Date().toISOString() })
+        .eq("submission_id", submissionId)
+        .eq("status", "pending");
     }
 
     revalidatePath("/", "layout");
