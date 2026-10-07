@@ -46,6 +46,14 @@ Row level security enforces the roles above: anon sees nothing; every role reads
 
 A profile row is created automatically when an account is added. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role. Only admins can change a role.
 
+## Conference intake and review
+
+Discover > "Check a conference by its website" reads the official page on the server (`src/lib/intake`). The fetcher only reaches public http(s) sites on ports 80/443: it refuses private, loopback and link-local addresses at connect time (so DNS rebinding can't get round it), follows at most 3 redirects and re-checks each one, gives up after 8 seconds and reads at most 2 MB.
+
+Extraction is deterministic: JSON-LD `Event` data first, then OpenGraph/meta tags and the page title, then dates and labelled deadlines in the page text. Nothing is guessed; a field the page doesn't state is left out. Each value is stored as a pending `extraction_suggestions` row with its confidence, next to a `source_evidence` row for the page.
+
+Reviewers (admin, research office, coordinator) approve on `/discover/review/<id>`. Blank catalog fields start ticked; values that would replace a recorded one start unticked and are labelled. If the record changed after the page was checked, approval refuses to write and asks for a fresh check, so verified values are never silently overwritten. Approval creates or updates the right edition (other years are never touched), saves accepted deadlines as verified, and marks the source verified with who and when. Contributors' submissions wait in the queue until a reviewer pulls the page.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every pull request and on pushes to `main`, with two jobs:

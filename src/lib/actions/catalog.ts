@@ -237,3 +237,20 @@ export async function updateEdition(
     redirect(`/catalog/${conferenceId}`);
   });
 }
+
+/** Mark a source as checked and correct, or as out of date (FR-08). */
+export async function setSourceVerification(id: string, status: "verified" | "stale"): Promise<void> {
+  const user = await requirePermission("catalog:edit");
+  const supabase = await createClient();
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("source_evidence")
+    .update(
+      status === "verified"
+        ? { verification_status: "verified", verified_by: user.id, verified_at: now, last_checked_at: now }
+        : { verification_status: "stale", last_checked_at: now },
+    )
+    .eq("id", id);
+  if (error) throw new Error(dbMessage(error));
+  revalidatePath("/", "layout");
+}

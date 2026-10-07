@@ -11,12 +11,12 @@ import {
 } from "@/components/catalog/sponsor-panels";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge, ConferenceStatusBadge, FollowUpBadge, InfoStatusBadge, PlanningStatusBadge, VerificationBadge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, CardLink, EmptyState, Notice } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
-import { createEdition } from "@/lib/actions/catalog";
+import { createEdition, setSourceVerification } from "@/lib/actions/catalog";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import { getConference, getConferenceExtras, personName } from "@/lib/data";
@@ -38,6 +38,17 @@ function Detail({ label, value }: { label: string; value: ReactNode }) {
       <dd className="mt-0.5 text-sm break-words">{value || <span className="text-muted">Not recorded</span>}</dd>
     </div>
   );
+}
+
+/** One row per address: the most recently checked record of it. */
+function latestPerUrl<T extends { url: string; last_checked_at: string | null }>(sources: T[]): T[] {
+  const byUrl = new Map<string, T>();
+  for (const s of sources) {
+    const key = s.url.replace(/\/+$/, "");
+    const seen = byUrl.get(key);
+    if (!seen || (s.last_checked_at ?? "") > (seen.last_checked_at ?? "")) byUrl.set(key, s);
+  }
+  return [...byUrl.values()];
 }
 
 function ExternalLink({ href }: { href: string | null }) {
@@ -286,11 +297,35 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
                     <div className="mt-3 border-t border-line pt-3">
                       <p className="text-xs text-muted">Sources</p>
                       <ul className="mt-1 space-y-1 text-sm">
-                        {e.source_evidence.map((s) => (
+                        {latestPerUrl(e.source_evidence).map((s) => (
                           <li key={s.id} className="flex flex-wrap items-center gap-2">
                             <ExternalLink href={s.url} />
                             <VerificationBadge status={s.verification_status} />
                             {s.last_checked_at && <span className="text-xs text-muted">checked {formatDate(s.last_checked_at)}</span>}
+                            {s.verified_at && s.verification_status === "verified" && (
+                              <span className="text-xs text-muted">
+                                verified {formatDate(s.verified_at)}
+                                {s.profiles && ` by ${personName(s.profiles)}`}
+                              </span>
+                            )}
+                            {canEdit && (
+                              <span className="flex gap-1">
+                                {s.verification_status !== "verified" && (
+                                  <form action={setSourceVerification.bind(null, s.id, "verified")}>
+                                    <Button type="submit" size="sm" variant="ghost">
+                                      Mark verified
+                                    </Button>
+                                  </form>
+                                )}
+                                {s.verification_status !== "stale" && (
+                                  <form action={setSourceVerification.bind(null, s.id, "stale")}>
+                                    <Button type="submit" size="sm" variant="ghost">
+                                      Mark out of date
+                                    </Button>
+                                  </form>
+                                )}
+                              </span>
+                            )}
                           </li>
                         ))}
                       </ul>

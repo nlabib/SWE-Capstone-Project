@@ -123,7 +123,7 @@ export async function getConference(id: string) {
   const editions = await query((s) =>
     s
       .from("conference_editions")
-      .select("*, source_evidence(id, url, source_type, verification_status, last_checked_at, verified_at)")
+      .select("*, source_evidence(id, url, title, source_type, verification_status, last_checked_at, verified_at, profiles!source_evidence_verified_by_fkey(full_name, email))")
       .eq("conference_id", id)
       .is("deleted_at", null)
       .order("year", { ascending: false }),
@@ -351,8 +351,9 @@ export async function listPendingSubmissions() {
   return query((s) =>
     s
       .from("intake_submissions")
-      .select("id, kind, submitted_url, conference_name, notes, created_at")
+      .select("id, kind, submitted_url, conference_name, notes, created_at, extraction_suggestions(count)")
       .eq("status", "pending")
+      .eq("extraction_suggestions.status", "pending")
       .order("created_at", { ascending: false }),
   );
 }
@@ -376,6 +377,38 @@ export async function getSubmission(id: string) {
       .eq("id", id)
       .maybeSingle(),
   );
+}
+
+/** A submission with its pending candidate values and where they came from (SCRUM-42). */
+export async function getSubmissionReview(id: string) {
+  const submission = await query((s) =>
+    s
+      .from("intake_submissions")
+      .select(
+        "id, kind, status, submitted_url, conference_name, notes, created_at, conference_id, edition_id, conferences(id, name, acronym), conference_editions(id, year)",
+      )
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (!submission) return null;
+  const suggestions = await query((s) =>
+    s
+      .from("extraction_suggestions")
+      .select("id, target_table, field_name, current_value, proposed_value, method, confidence, source_evidence_id, created_at")
+      .eq("submission_id", id)
+      .eq("status", "pending")
+      .order("created_at"),
+  );
+  const sourceIds = [...new Set(suggestions.map((x) => x.source_evidence_id).filter((x): x is string => !!x))];
+  const sources = sourceIds.length
+    ? await query((s) =>
+        s
+          .from("source_evidence")
+          .select("id, url, title, source_type, verification_status, last_checked_at, verified_at, metadata")
+          .in("id", sourceIds),
+      )
+    : [];
+  return { submission, suggestions, source: sources[0] ?? null };
 }
 
 const NEXT_ACTION: Partial<Record<InformationStatus, string>> = {
