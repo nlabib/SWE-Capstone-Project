@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { codeFromLabel, isLookupList, passwordProblem } from "@/lib/admin/lists";
+import { codeFromLabel, isLookupList, parseReminderDays, parseWeight, passwordProblem } from "@/lib/admin/lists";
 import { isRole } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { dbMessage, fail, FormError, handle, integer, ok, text, type FormState } from "@/lib/forms";
@@ -172,6 +172,95 @@ export async function updateListItem(_: FormState, form: FormData): Promise<Form
     }
     if (error) return fail(dbMessage(error));
 
+    revalidatePath("/", "layout");
+    return ok("Saved.");
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Selection criteria and alert windows (SCRUM-65, SCRUM-48)
+// ---------------------------------------------------------------------------
+
+function criterionFields(form: FormData) {
+  const name = text(form, "name");
+  if (!name) throw new FormError("Enter the criterion's name.");
+  const weight = parseWeight(String(form.get("weight") ?? ""));
+  if (weight === "invalid") throw new FormError("Weight must be a number from 0 to 100, or blank until the sponsor sets it.");
+  return {
+    name,
+    description: text(form, "description"),
+    center_id: text(form, "center_id"),
+    weight,
+    sort_order: integer(form, "sort_order") ?? 100,
+  };
+}
+
+export async function addCriterion(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requireRole("admin");
+    const fields = criterionFields(form);
+    const supabase = await createClient();
+    const { error } = await supabase.from("evaluation_criteria").insert(fields);
+    if (error) return fail(dbMessage(error));
+    revalidatePath("/", "layout");
+    return ok(`Added ${fields.name}.`);
+  });
+}
+
+export async function updateCriterion(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requireRole("admin");
+    const id = text(form, "id");
+    if (!id) throw new FormError("Missing criterion.");
+    const supabase = await createClient();
+    // Retired rather than deleted: past evaluations keep their scores.
+    const { error } = await supabase
+      .from("evaluation_criteria")
+      .update({ ...criterionFields(form), is_active: form.get("is_active") === "on" })
+      .eq("id", id);
+    if (error) return fail(dbMessage(error));
+    revalidatePath("/", "layout");
+    return ok("Saved.");
+  });
+}
+
+function alertFields(form: FormData) {
+  const name = text(form, "name");
+  if (!name) throw new FormError("Enter a name for this alert.");
+  const kind = text(form, "kind") === "new_conference" ? "new_conference" : "deadline";
+  const days = kind === "deadline" ? parseReminderDays(String(form.get("reminder_days") ?? "")) : [];
+  if (!days) throw new FormError("List the reminder days as whole numbers from 1 to 365, e.g. 90, 60, 30, 14, 7.");
+  return {
+    name,
+    kind,
+    reminder_days: days,
+    center_id: text(form, "center_id"),
+    theme_id: kind === "new_conference" ? text(form, "theme_id") : null,
+    deadline_type: kind === "deadline" ? text(form, "deadline_type") : null,
+    is_enabled: form.get("is_enabled") === "on",
+  };
+}
+
+export async function addAlertConfiguration(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requireRole("admin");
+    const fields = alertFields(form);
+    const supabase = await createClient();
+    const { error } = await supabase.from("alert_configurations").insert(fields);
+    if (error) return fail(dbMessage(error));
+    revalidatePath("/", "layout");
+    return ok(`Added ${fields.name}.`);
+  });
+}
+
+export async function updateAlertConfiguration(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requireRole("admin");
+    const id = text(form, "id");
+    if (!id) throw new FormError("Missing alert.");
+    const supabase = await createClient();
+    const { error } = await supabase.from("alert_configurations").update(alertFields(form)).eq("id", id);
+    if (error) return fail(dbMessage(error));
     revalidatePath("/", "layout");
     return ok("Saved.");
   });

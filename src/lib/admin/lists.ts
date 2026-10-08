@@ -34,3 +34,20 @@ export function passwordProblem(password: string, confirm: string): string | nul
   if (password !== confirm) return "The two passwords don't match.";
   return null;
 }
+
+/** "90, 60,30" -> [90, 60, 30]: whole days from 1 to 365, largest first, no repeats. */
+export function parseReminderDays(raw: string): number[] | null {
+  const parts = raw.split(/[\s,;/]+/).filter(Boolean);
+  if (parts.length === 0) return null;
+  const days = parts.map(Number);
+  if (days.some((d) => !Number.isInteger(d) || d < 1 || d > 365)) return null;
+  return [...new Set(days)].sort((a, b) => b - a);
+}
+
+/** A sponsor-set criterion weight: blank (not set yet) or a number from 0 to 100. */
+export function parseWeight(raw: string): number | null | "invalid" {
+  const t = raw.trim();
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? n : "invalid";
+}

@@ -53,8 +53,8 @@ export default async function DiscoverPage() {
                 Check a conference by its website
               </h2>
               <p className="mt-1 max-w-xl text-sm text-zinc-300">
-                Paste the official URL. If it&apos;s new, it goes to the review queue; nothing in the catalog changes until
-                an admin approves it.
+                Paste the official URL. The page is read for dates, place and deadlines, and those values wait for a
+                reviewer; nothing in the catalog changes until someone approves them.
               </p>
               <ActionForm
                 action={submitConferenceUrl}
@@ -104,7 +104,7 @@ export default async function DiscoverPage() {
         }
         description={
           canReview
-            ? "Create a catalog entry from a submission to approve it, or reject it."
+            ? "Review what was found on each page and approve the correct values, add one by hand, or reject it."
             : "Submissions waiting for an admin to review."
         }
       >
@@ -137,10 +137,19 @@ export default async function DiscoverPage() {
                   {s.notes && <p className="mt-1 text-sm text-muted">{s.notes}</p>}
                 </div>
                 {canReview ? (
-                  <div className="flex shrink-0 gap-2">
-                    <ButtonLink href={`/catalog/new?submission=${s.id}`} variant="primary" size="sm">
+                  <div className="flex shrink-0 flex-wrap gap-2">
+                    {(() => {
+                      const found = s.extraction_suggestions[0]?.count ?? 0;
+                      return (
+                        <ButtonLink href={`/discover/review/${s.id}`} variant="primary" size="sm">
+                          <Icon name="sparkles" className="h-3.5 w-3.5" />
+                          {found > 0 ? `Review ${found} value${found === 1 ? "" : "s"}` : "Review"}
+                        </ButtonLink>
+                      );
+                    })()}
+                    <ButtonLink href={`/catalog/new?submission=${s.id}`} size="sm">
                       <Icon name="plus" className="h-3.5 w-3.5" />
-                      Add to catalog
+                      Add by hand
                     </ButtonLink>
                     <form action={rejectSubmission.bind(null, s.id)}>
                       <ConfirmButton size="sm" confirm="Reject this submission? It will leave the review queue.">
@@ -166,11 +175,11 @@ export default async function DiscoverPage() {
             <Icon name="sparkles" className="mt-0.5 h-5 w-5 text-zinc-400" />
             <div className="text-sm">
               <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
-                Automatic detail extraction <Badge tone="amber">Needs API key</Badge>
+                AI-assisted extraction <Badge tone="amber">Needs API key</Badge>
               </p>
               <p className="mt-1 text-muted">
-                Pull dates, deadlines and location from a conference page with AI. Suggestions will always be reviewed by
-                a person and never change verified records on their own. Until then, a reviewer fills in the details.
+                Pages without event data are read with simple rules today. AI could read the rest of the page; its
+                suggestions would go through the same review and never change verified records on their own.
               </p>
             </div>
           </div>

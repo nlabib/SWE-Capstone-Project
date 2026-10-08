@@ -2,6 +2,7 @@ import "server-only";
 import { getEmailSender } from "@/lib/email/sender";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runAlerts } from "./alerts";
+import { runSiteRecheck } from "./recheck";
 import { runReports } from "./reports";
 import { isAuthorizedCron, recordRun, type JobName } from "./run";
 
@@ -9,6 +10,7 @@ import { isAuthorizedCron, recordRun, type JobName } from "./run";
 export async function runJob(job: JobName, trigger: "cron" | "manual") {
   const db = createAdminClient();
   if (!db) throw new MissingServiceKeyError();
+  if (job === "site_recheck") return recordRun(db, job, trigger, () => runSiteRecheck(db));
   const sender = getEmailSender();
   return job === "deadline_alerts"
     ? recordRun(db, job, trigger, () => runAlerts(db, sender))

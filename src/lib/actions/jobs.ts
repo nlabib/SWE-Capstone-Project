@@ -16,6 +16,12 @@ function describe(job: JobName, summary: Record<string, unknown>): string {
     const retried = s.alertsRetried ? `, retried ${s.alertsRetried}` : "";
     return `Raised ${s.alertsRaised} alert${s.alertsRaised === 1 ? "" : "s"}${retried}; ${s.emailsSent} email(s) sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed.${note}`;
   }
+  if (job === "site_recheck") {
+    const r = summary as { due: number; checked: number; withChanges: number; unchanged: number; failed: number; deferred: number };
+    if (r.due === 0) return "Every conference website was checked in the last 30 days. Nothing to do.";
+    const deferred = r.deferred ? ` ${r.deferred} left for the next run.` : "";
+    return `Checked ${r.checked} site(s): ${r.withChanges} with new details for review, ${r.unchanged} unchanged, ${r.failed} couldn't load.${deferred}`;
+  }
   const s = summary as { due: number; sent: number; skipped: number; failed: number };
   return `${s.due} report(s) due; ${s.sent} sent, ${s.skipped} skipped, ${s.failed} failed.${note}`;
 }

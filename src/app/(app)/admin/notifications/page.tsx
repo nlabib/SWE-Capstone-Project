@@ -21,6 +21,7 @@ export const metadata: Metadata = { title: "Alerts & report emails" };
 const SCHEDULES: Record<JobName, string> = {
   deadline_alerts: "Daily, 12:00 UTC",
   director_reports: "Daily check, 13:00 UTC; each subscription's frequency decides when it sends",
+  site_recheck: "Daily, 11:00 UTC; up to 12 official websites not checked in 30 days. New details go to Discover for review",
 };
 
 function formatTime(iso: string | null) {
@@ -35,6 +36,9 @@ function summaryText(job: string, summary: unknown): string {
   }
   if (job === "director_reports" && s.due != null) {
     return `${s.due} due, ${s.sent} sent, ${s.skipped} skipped, ${s.failed} failed`;
+  }
+  if (job === "site_recheck" && s.checked != null) {
+    return `${s.checked} sites checked: ${s.withChanges} with new details, ${s.unchanged} unchanged, ${s.failed} couldn't load${s.deferred ? `, ${s.deferred} left for next run` : ""}`;
   }
   return "";
 }

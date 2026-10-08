@@ -4,7 +4,7 @@ import { toCsv } from "@/lib/csv";
 import { listEditionExportRows } from "@/lib/data";
 import { INFORMATION_STATUS_LABELS, todayIso } from "@/lib/domain";
 
-// Manual filtered CSV export (FR-19): /reports/export?center=CAC&year=2027&upcoming=1
+// Manual filtered CSV export (FR-19): /reports/export?center=CAC&year=2027&theme=Cybersecurity&upcoming=1
 export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !user.isActive) return new Response("Sign in to export.", { status: 401 });
@@ -14,11 +14,13 @@ export async function GET(request: NextRequest) {
   const year = Number(params.get("year")) || null;
   const upcomingOnly = params.get("upcoming") === "1";
   const plannedOnly = params.get("planned") === "1";
+  const theme = params.get("theme")?.trim().toLowerCase() || null;
 
   const rows = (await listEditionExportRows()).filter(
     (r) =>
       (!center || center === "all" || r.centers.includes(center)) &&
       (!year || r.year === year) &&
+      (!theme || r.themes.some((t) => t.toLowerCase() === theme)) &&
       (!upcomingOnly || r.nextDeadline != null) &&
       (!plannedOnly || r.planning.length > 0),
   );

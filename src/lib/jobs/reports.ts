@@ -1,6 +1,8 @@
 import { toCsv } from "@/lib/csv";
 import { REPORT_SECTIONS, formatDate, formatMoney, todayIso, type ReportFrequency } from "@/lib/domain";
 import type { EmailSender } from "@/lib/email/sender";
+import { computeMetrics, metricRows, type MetricRow, type MetricsInput } from "@/lib/metrics";
+import { fetchMetricsInput } from "@/lib/metrics-input";
 import type { Db } from "./alerts";
 import { appUrl, editionLabel, emailLayout, escapeHtml, htmlTable } from "./format";
 import { fetchAll } from "./paged";
@@ -31,6 +33,8 @@ const EMAIL_ROWS = 10;
 
 export interface ReportData {
   today: string;
+  /** Rows for the sponsor metrics block (SCRUM-89); left out, the block is too. */
+  metrics?: MetricsInput;
   conferences: { id: string; label: string; createdAt: string; centerIds: string[]; centerCodes: string[] }[];
   editions: Map<
     string,
@@ -60,7 +64,8 @@ const codesOf = (rows: { centers: { code: string } | null }[]) =>
 
 export async function loadReportData(db: Db, now = new Date()): Promise<ReportData> {
   const today = todayIso(now);
-  const [conferences, editions, planning, deadlines, outcomes, followUps] = await Promise.all([
+  const [metrics, conferences, editions, planning, deadlines, outcomes, followUps] = await Promise.all([
+    fetchMetricsInput(db, today),
     fetchAll((from, to) =>
       db
         .from("conferences")
@@ -128,6 +133,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
 
   return {
     today,
+    metrics,
     conferences: conferences.map((c) => ({
       id: c.id,
       label: editionLabel(c, null),
@@ -215,6 +221,10 @@ export interface DirectorReport {
   sections: ReportSection[];
   csv: string | null;
   csvFilename: string;
+  /** Headline sponsor metrics for this center and calendar year. */
+  metrics: MetricRow[];
+  metricsCsv: string | null;
+  metricsCsvFilename: string;
   html: string;
   text: string;
 }
@@ -226,6 +236,24 @@ export function reportCsv(sections: ReportSection[]): string {
     CSV_HEADER,
     sections.flatMap((s) => s.items.map((i) => [s.title, i.conference, i.center, i.date, i.status, i.detail, i.amount])),
   );
+}
+
+/** The metrics a director sees first (SCRUM-89); the CSV has every metric row. */
+export const HEADLINE_METRICS = [
+  "Papers submitted",
+  "Papers accepted",
+  "Indexed publications",
+  "Conference expenditure",
+  "Cost per accepted paper",
+  "Faculty participating",
+  "Students participating",
+  "Joint activity count",
+];
+
+export const METRICS_CSV_HEADER = ["Group", "Metric", "Value", "How it's calculated", "Year", "Center"];
+
+export function metricsCsv(rows: MetricRow[], year: number, center: string | null): string {
+  return toCsv(METRICS_CSV_HEADER, rows.map((r) => [r.group, r.label, r.value, r.formula, year, center ?? "All"]));
 }
 
 export function buildReport(sub: ReportSubscription, data: ReportData, now = new Date(), env?: Record<string, string | undefined>): DirectorReport {
@@ -360,6 +388,12 @@ export function buildReport(sub: ReportSubscription, data: ReportData, now = new
   const keys = (Object.keys(REPORT_SECTIONS) as ReportSectionKey[]).filter((k) => sub.sections.includes(k));
   const sections = keys.map((key) => ({ key, title: REPORT_SECTIONS[key], items: build[key]() }));
 
+  const year = Number(today.slice(0, 4));
+  const allMetrics = data.metrics
+    ? metricRows(computeMetrics(data.metrics, { year, center: centerCode ?? undefined, today: new Date(`${today}T12:00:00Z`) }))
+    : [];
+  const headline = HEADLINE_METRICS.flatMap((l) => allMetrics.filter((r) => r.label === l));
+
   const scope = centerCode ?? "all centers";
   const subject = `CCSE conference report for ${scope}, ${formatDate(today)}`;
   const intro = `Changes since ${formatDate(since)} and deadlines through ${formatDate(periodEnd)}, for ${scope}.`;
@@ -367,7 +401,13 @@ export function buildReport(sub: ReportSubscription, data: ReportData, now = new
   const csv = sub.include_csv ? reportCsv(sections) : null;
   const more = (n: number) => (n > EMAIL_ROWS ? `<p style="font-size:12px;color:#6b7280;margin:-8px 0 16px;">${n - EMAIL_ROWS} more ${csv ? "in the attached CSV" : "in the app"}.</p>` : "");
 
-  const body = sections
+  const metricsBlock = headline.length
+    ? `<h2 style="font-size:15px;margin:16px 0 4px;">Headline metrics, ${year}</h2>` +
+      htmlTable(["Metric", "Value"], headline.map((r) => [r.label, r.value])) +
+      `<p style="font-size:12px;color:#6b7280;margin:-8px 0 16px;">${escapeHtml(`For ${scope}. Every metric and how it's calculated is on the Metrics page${csv ? " and in the attached metrics CSV" : ""}.`)}</p>`
+    : "";
+
+  const body = metricsBlock + sections
     .map((s) => {
       const heading = `<h2 style="font-size:15px;margin:16px 0 4px;">${escapeHtml(s.title)} <span style="color:#6b7280;font-weight:normal;">(${s.items.length})</span></h2>`;
       if (s.items.length === 0) return `${heading}<p style="font-size:13px;color:#6b7280;margin:0 0 12px;">Nothing this period.</p>`;
@@ -395,6 +435,7 @@ export function buildReport(sub: ReportSubscription, data: ReportData, now = new
     `Conference report: ${scope}`,
     intro,
     "",
+    ...(headline.length ? [`Headline metrics, ${year}`, ...headline.map((r) => `  - ${r.label}: ${r.value}`), ""] : []),
     ...sections.flatMap((s) => [
       `${s.title} (${s.items.length})`,
       ...(s.items.length === 0 ? ["  Nothing this period."] : s.items
@@ -415,6 +456,9 @@ export function buildReport(sub: ReportSubscription, data: ReportData, now = new
     sections,
     csv,
     csvFilename: `ccse-report-${(centerCode ?? "all").toLowerCase()}-${today}.csv`,
+    metrics: headline,
+    metricsCsv: csv && allMetrics.length ? metricsCsv(allMetrics, year, centerCode) : null,
+    metricsCsvFilename: `ccse-metrics-${(centerCode ?? "all").toLowerCase()}-${today}.csv`,
     html,
     text,
   };
@@ -476,7 +520,10 @@ export async function runReports(
       subject: report.subject,
       html: report.html,
       text: report.text,
-      attachments: report.csv ? [{ filename: report.csvFilename, content: report.csv, contentType: "text/csv" }] : [],
+      attachments: [
+        ...(report.csv ? [{ filename: report.csvFilename, content: report.csv, contentType: "text/csv" }] : []),
+        ...(report.metricsCsv ? [{ filename: report.metricsCsvFilename, content: report.metricsCsv, contentType: "text/csv" }] : []),
+      ],
     });
     check(
       await db

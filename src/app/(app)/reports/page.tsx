@@ -13,7 +13,7 @@ import { Table, Td } from "@/components/ui/table";
 import { addReportSubscription, setSubscriptionEnabled, setSubscriptionFrequency } from "@/lib/actions/reports";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { listCenters, listReportSubscriptions } from "@/lib/data";
+import { listCenters, listReportSubscriptions, listThemes } from "@/lib/data";
 import { FREQUENCY_LABELS, formatDate, options, REPORT_SECTIONS } from "@/lib/domain";
 import { jobSettings } from "@/lib/jobs/run";
 
@@ -22,9 +22,10 @@ export const metadata: Metadata = { title: "Reports" };
 export default async function ReportsPage() {
   const user = await requireUser();
   const canConfigure = can(user.role, "reports:configure");
-  const [subscriptions, centers] = await Promise.all([
+  const [subscriptions, centers, themes] = await Promise.all([
     canConfigure ? listReportSubscriptions() : Promise.resolve([]),
     listCenters(),
+    listThemes(),
   ]);
   const sectionOptions = options(REPORT_SECTIONS);
   const emailReady = jobSettings().email;
@@ -158,6 +159,9 @@ export default async function ReportsPage() {
               </Field>
               <Field label="Year">
                 <Input name="year" type="number" placeholder="Any year" />
+              </Field>
+              <Field label="Theme">
+                <Select name="theme" defaultValue="" placeholder="All themes" options={themes.map((t) => ({ value: t.name, label: t.name }))} />
               </Field>
             </div>
             <div className="space-y-2">

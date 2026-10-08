@@ -184,3 +184,43 @@ test("fetchAll keeps reading pages past the 1,000 row cap", async () => {
   ]);
   await assert.rejects(fetchAll(async () => ({ data: null, error: { message: "boom" } })), /boom/);
 });
+
+test("director reports lead with headline metrics for the center and year, with a metrics CSV (SCRUM-89)", () => {
+  const metrics: NonNullable<ReportData["metrics"]> = {
+    editions: [{ id: "e1", label: "NeurIPS 2026", year: 2026, startDate: "2026-12-07", blacklisted: false, centers: ["CAC"] }],
+    deadlines: [],
+    papers: [
+      { id: "p1", editionId: "e1", year: 2026, status: "accepted", area: null, centers: ["CAC"] },
+      { id: "p2", editionId: "e1", year: 2026, status: "accepted", area: null, centers: ["CDSA"] },
+      { id: "p3", editionId: "e1", year: 2025, status: "accepted", area: null, centers: ["CAC"] },
+    ],
+    planning: [
+      { editionId: "e1", year: 2026, center: "CAC", statusCode: "approved", estimatedUsd: 4000, actualUsd: null, fundingSourceId: null },
+    ],
+    fundingSources: [],
+    participation: [],
+    jointActivities: [],
+    outcomes: [],
+  };
+  const withMetrics = { ...data, metrics };
+
+  const cac = buildReport(sub({ center_id: CAC, centers: { code: "CAC" } }), withMetrics, now);
+  const value = (label: string) => cac.metrics.find((m) => m.label === label)?.value;
+  assert.equal(value("Papers accepted"), "1"); // CDSA's paper and last year's are left out
+  assert.equal(value("Conference expenditure"), "$4,000");
+  assert.equal(value("Cost per accepted paper"), "$4,000");
+  assert.equal(value("Joint activity count"), "0");
+  assert.match(cac.html, /Headline metrics, 2026/);
+  assert.match(cac.text, /Papers accepted: 1/);
+  assert.match(cac.metricsCsv ?? "", /^"Group","Metric","Value"/);
+  assert.match(cac.metricsCsv ?? "", /"Papers accepted","1",.*"2026","CAC"/);
+  assert.equal(cac.metricsCsvFilename, "ccse-metrics-cac-2026-10-05.csv");
+
+  const all = buildReport(sub(), withMetrics, now);
+  assert.equal(all.metrics.find((m) => m.label === "Papers accepted")?.value, "2");
+
+  assert.equal(buildReport(sub({ include_csv: false }), withMetrics, now).metricsCsv, null);
+  const none = buildReport(sub(), data, now);
+  assert.deepEqual(none.metrics, []);
+  assert.doesNotMatch(none.html, /Headline metrics/);
+});
