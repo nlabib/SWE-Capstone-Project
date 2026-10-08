@@ -143,7 +143,7 @@ export async function getConference(id: string) {
     query((s) =>
       s
         .from("planning_records")
-        .select("id, edition_id, estimated_total, expected_attendees, planning_statuses(code, label), centers(code)")
+        .select("id, edition_id, estimated_total, estimated_total_usd, expected_attendees, planning_statuses(code, label), centers(code)")
         .in("edition_id", ids),
     ),
     query((s) =>

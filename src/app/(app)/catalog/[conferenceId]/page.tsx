@@ -124,7 +124,7 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
   const cost = focus
     ? bestCost(
         focus,
-        focusPlanning.map((p) => p.estimated_total),
+        focusPlanning.map((p) => p.estimated_total_usd),
         extras.fees.filter((f) => f.edition_id === focus.id),
       )
     : null;
