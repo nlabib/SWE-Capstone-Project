@@ -143,7 +143,7 @@ export async function getConference(id: string) {
     query((s) =>
       s
         .from("planning_records")
-        .select("id, edition_id, estimated_total, expected_attendees, planning_statuses(code, label), centers(code)")
+        .select("id, edition_id, estimated_total, estimated_total_usd, expected_attendees, planning_statuses(code, label), centers(code)")
         .in("edition_id", ids),
     ),
     query((s) =>
@@ -585,7 +585,7 @@ export async function listSearchableConferences(includeInactive = false) {
 
 /** v3 extras for the conference page: fees, quality check, papers, people going. */
 export async function getConferenceExtras(conferenceId: string, editionIds: string[]) {
-  const [check, fees, papers, participation, activities, siteChecks] = await Promise.all([
+  const [check, fees, papers, participation, activities, siteChecks, evaluations] = await Promise.all([
     query((s) =>
       s
         .from("conference_quality_checks")
@@ -636,8 +636,17 @@ export async function getConferenceExtras(conferenceId: string, editionIds: stri
         .order("created_at", { ascending: false })
         .limit(1),
     ),
+    // Center ratings from Evaluate & plan, for the decision summary (FR-11).
+    editionIds.length
+      ? query((s) =>
+          s
+            .from("edition_evaluations")
+            .select("id, edition_id, criteria_snapshot, assessment, evaluated_at, centers(code)")
+            .in("edition_id", editionIds),
+        )
+      : Promise.resolve([]),
   ]);
-  return { check, fees, papers, participation, activities, lastSiteCheck: siteChecks[0] ?? null };
+  return { check, fees, papers, participation, activities, lastSiteCheck: siteChecks[0] ?? null, evaluations };
 }
 
 export const listProfilesForPicking = cache(() =>

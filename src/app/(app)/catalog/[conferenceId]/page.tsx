@@ -20,13 +20,17 @@ import { createEdition, setSourceVerification } from "@/lib/actions/catalog";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import { getConference, getConferenceExtras, personName } from "@/lib/data";
+import { bestCost, fitOf, focusEdition, latestEvaluations, priorAttendance } from "@/lib/decision";
 import {
   ATTEND_AGAIN_LABELS,
+  daysUntil,
   formatDate,
   formatMoney,
   FORMAT_LABELS,
   QUALITY_TIER_LABELS,
+  RATING_LABELS,
   RELEVANCE_LABELS,
+  todayIso,
 } from "@/lib/domain";
 import { jointPlans, type Participant } from "@/lib/joint";
 import { qualityWarnings } from "@/lib/quality";
@@ -111,6 +115,39 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
   const plans = new Map(jointPlans(people).map((j) => [j.editionId, j]));
   const canRequest = can(user.role, "participation:request");
 
+  // Decision summary (FR-11): the edition being decided on, on one card.
+  const today = todayIso();
+  const focus = focusEdition(editions, today);
+  const focusPlanning = focus ? planning.filter((p) => p.edition_id === focus.id) : [];
+  const focusDeadlines = focus ? deadlines.filter((d) => d.edition_id === focus.id && d.due_date >= today) : [];
+  const nextDeadline = focusDeadlines[0];
+  const cost = focus
+    ? bestCost(
+        focus,
+        focusPlanning.map((p) => p.estimated_total_usd),
+        extras.fees.filter((f) => f.edition_id === focus.id),
+      )
+    : null;
+  const fits = focus
+    ? latestEvaluations(
+        extras.evaluations.filter((e) => e.edition_id === focus.id).map((e) => ({ ...e, center: e.centers?.code ?? null })),
+      ).map((e) => ({ ...e, fit: fitOf(e.criteria_snapshot) }))
+    : [];
+  const attended = focus
+    ? priorAttendance(
+        editions,
+        focus,
+        planning.map((p) => ({ edition_id: p.edition_id, status: p.planning_statuses?.code ?? null, center: p.centers?.code ?? null })),
+        outcomes.map((o) => ({ edition_id: o.edition_id, center: o.centers?.code ?? null })),
+      )
+    : [];
+  const lastOutcome = focus
+    ? outcomes
+        .filter((o) => (yearOf.get(o.edition_id) ?? 0) < focus.year)
+        .sort((a, b) => (yearOf.get(b.edition_id) ?? 0) - (yearOf.get(a.edition_id) ?? 0))[0]
+    : undefined;
+  const COST_SOURCE = { planning: "from a planning estimate", edition: "edition estimate", fee: "registration fee only" } as const;
+
   return (
     <>
       <PageHeader
@@ -148,6 +185,132 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           </>
         }
       />
+
+      {focus && (
+        <Card
+          id="decision"
+          className="mb-4"
+          title={`Decision summary: ${c.acronym || c.name} ${focus.year}`}
+          description="What a center needs to decide on this edition, in one place."
+          aside={can(user.role, "planning:edit") ? <CardLink href="/plan">Evaluate & plan</CardLink> : undefined}
+        >
+          <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <Detail
+              label="When and where"
+              value={
+                (focus.start_date || focus.city || focus.country) && (
+                  <>
+                    {focus.start_date
+                      ? `${formatDate(focus.start_date)}${focus.end_date ? ` – ${formatDate(focus.end_date)}` : ""}`
+                      : "Dates not announced"}
+                    {(focus.city || focus.country) && (
+                      <span className="block text-muted">
+                        {[focus.city, focus.country].filter(Boolean).join(", ")}
+                        {focus.format && ` · ${FORMAT_LABELS[focus.format]}`}
+                      </span>
+                    )}
+                  </>
+                )
+              }
+            />
+            <Detail
+              label="Centers"
+              value={
+                c.conference_center_interests.length > 0 &&
+                c.conference_center_interests.map((i) => `${i.centers?.code} (${RELEVANCE_LABELS[i.relevance].toLowerCase()})`).join(", ")
+              }
+            />
+            <Detail
+              label="Themes and audience"
+              value={
+                (c.conference_themes.length > 0 || c.audience) && (
+                  <>
+                    {c.conference_themes.map((t) => t.themes?.name).filter(Boolean).join(", ")}
+                    {c.audience && <span className="block text-muted">For {c.audience}</span>}
+                  </>
+                )
+              }
+            />
+            <Detail
+              label="Strategic fit"
+              value={
+                fits.length > 0 && (
+                  <ul className="space-y-0.5">
+                    {fits.map((e) => (
+                      <li key={e.id}>
+                        <span className="font-medium">{e.center ?? "CCSE"}:</span>{" "}
+                        {e.fit.level ? RATING_LABELS[e.fit.level] : "Not rated"}
+                        <span className="text-muted">
+                          {e.fit.weighted != null ? ` · ${e.fit.weighted}% weighted` : ""} · {e.fit.rated} of {e.fit.total} criteria rated
+                        </span>
+                        {e.assessment && <span className="block text-xs text-muted">{e.assessment}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )
+              }
+            />
+            <Detail
+              label="Cost per attendee"
+              value={
+                cost && (
+                  <>
+                    {formatMoney(cost.amount)}
+                    <span className="block text-xs text-muted">{COST_SOURCE[cost.source]}</span>
+                  </>
+                )
+              }
+            />
+            <Detail
+              label="Next deadline"
+              value={
+                nextDeadline && (
+                  <>
+                    {nextDeadline.deadline_types?.label ?? nextDeadline.deadline_type}: {formatDate(nextDeadline.due_date)}
+                    <span className="block text-xs text-muted">
+                      in {daysUntil(nextDeadline.due_date)} days
+                      {focusDeadlines.length > 1 ? ` · ${focusDeadlines.length - 1} more after it` : ""}
+                    </span>
+                  </>
+                )
+              }
+            />
+            <Detail
+              label="Planning status"
+              value={
+                focusPlanning.length > 0 && (
+                  <span className="flex flex-wrap gap-1">
+                    {focusPlanning.map((p) => (
+                      <span key={p.id} className="inline-flex items-center gap-1">
+                        <span className="text-xs font-medium">{p.centers?.code}</span>
+                        {p.planning_statuses && <PlanningStatusBadge code={p.planning_statuses.code} label={p.planning_statuses.label} />}
+                      </span>
+                    ))}
+                  </span>
+                )
+              }
+            />
+            <Detail
+              label="Attended before"
+              value={attended.length > 0 && attended.map((a) => `${a.year} (${a.centers.join(", ")})`).join(", ")}
+            />
+            <Detail
+              label="Last outcome"
+              value={
+                lastOutcome && (
+                  <>
+                    {yearOf.get(lastOutcome.edition_id)} · {lastOutcome.centers?.code ?? "CCSE"} · Attend again:{" "}
+                    {lastOutcome.attend_again ? ATTEND_AGAIN_LABELS[lastOutcome.attend_again] : "Not recorded"}
+                    {lastOutcome.overall_assessment && (
+                      <span className="block text-xs text-muted">{lastOutcome.overall_assessment}</span>
+                    )}
+                  </>
+                )
+              }
+            />
+          </dl>
+        </Card>
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
         <Card title="Profile">
