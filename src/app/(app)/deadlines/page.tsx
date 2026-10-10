@@ -1,20 +1,32 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
 import { Badge, VerificationBadge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, EmptyState } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
+import { ConfirmButton } from "@/components/ui/confirm-button";
 import { Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { Table, Td } from "@/components/ui/table";
-import { addDeadline } from "@/lib/actions/deadlines";
+import { createCalendarFeed, removeCalendarFeed } from "@/lib/actions/calendar";
+import { addDeadline, setDeadlineDone } from "@/lib/actions/deadlines";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
-import { listAlertConfigurations, listCenters, listDeadlines, listDeadlineTypes, listEditionOptions, listRecentAlerts } from "@/lib/data";
+import {
+  getMyCalendarFeed,
+  listAlertConfigurations,
+  listCenters,
+  listDeadlines,
+  listDeadlineTypes,
+  listEditionOptions,
+  listRecentAlerts,
+} from "@/lib/data";
 import { daysUntil, formatDate, options, VERIFICATION_LABELS } from "@/lib/domain";
+import { appUrl } from "@/lib/jobs/format";
 
 function DaysLeft({ days }: { days: number }) {
   if (days < 0) return <Badge>Passed</Badge>;
@@ -24,19 +36,32 @@ function DaysLeft({ days }: { days: number }) {
 
 export const metadata: Metadata = { title: "Deadlines" };
 
+/** Where calendar apps reach this site: APP_URL, else the address this page was opened on. */
+async function siteOrigin() {
+  const configured = appUrl();
+  if (configured) return configured;
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
 export default async function DeadlinesPage({ searchParams }: PageProps<"/deadlines">) {
   await connection(); // days remaining depend on today's date
   const user = await requireUser();
   const showPast = (await searchParams).past === "1";
-  const [deadlines, editions, types, centers, alerts, recentAlerts] = await Promise.all([
+  const [deadlines, editions, types, centers, alerts, recentAlerts, feed, origin] = await Promise.all([
     listDeadlines({ upcomingOnly: !showPast }),
     listEditionOptions(),
     listDeadlineTypes(),
     listCenters(),
     listAlertConfigurations(),
     listRecentAlerts(),
+    getMyCalendarFeed(),
+    siteOrigin(),
   ]);
-  const deadlineAlerts = alerts.filter((a) => a.kind === "deadline");
+  const deadlineAlerts = alerts.filter((a) => a.kind !== "new_conference");
+  const feedUrl = (scope: string) => (feed ? `${origin}/api/calendar/${feed.token}?scope=${encodeURIComponent(scope)}` : "");
 
   const canEdit = can(user.role, "deadlines:edit");
   const pill = (active: boolean) =>
@@ -87,7 +112,21 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
                   </Td>
                   <Td className="whitespace-nowrap">{formatDate(d.dueDate)}</Td>
                   <Td>
-                    <DaysLeft days={daysUntil(d.dueDate)} />
+                    {d.completedAt ? (
+                      <span title={`Marked done ${formatDate(d.completedAt)}${d.completedBy ? ` by ${d.completedBy}` : ""}`}>
+                        <Badge tone="green">Done</Badge>
+                      </span>
+                    ) : (
+                      <DaysLeft days={daysUntil(d.dueDate)} />
+                    )}
+                    {canEdit && (
+                      <form action={setDeadlineDone.bind(null, d.id, !d.completedAt)} className="mt-1.5">
+                        <button type="submit" className="text-xs font-medium whitespace-nowrap text-blue-700 hover:underline">
+                          {d.completedAt ? "Undo" : "Mark done"}
+                          <span className="sr-only">: {d.type}, {d.edition}</span>
+                        </button>
+                      </form>
+                    )}
                   </Td>
                   <Td>{d.center ?? "All"}</Td>
                   <Td>
@@ -154,6 +193,70 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
               </li>
             </ul>
             <p className="mt-2 text-xs text-muted">Download again after changes; the file is a snapshot.</p>
+
+            <div className="mt-4 border-t border-line pt-4">
+              <h3 className="text-sm font-medium text-ink">Subscribe instead</h3>
+              <p className="mt-0.5 text-sm text-muted">
+                A private link your calendar app checks every few hours, so changes show up on their own.
+              </p>
+              {feed ? (
+                <>
+                  <ul className="mt-3 space-y-3">
+                    {[
+                      { scope: "mine", label: "Conferences I'm attending" },
+                      ...centers.map((c) => ({ scope: c.code, label: c.code })),
+                      { scope: "all", label: "Everything" },
+                    ].map(({ scope, label }) => (
+                      <li key={scope}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                          <label className="text-xs font-medium text-ink" htmlFor={`feed-${scope}`}>
+                            {label}
+                          </label>
+                          <span className="flex gap-3">
+                            <a href={feedUrl(scope).replace(/^https?:/, "webcal:")} className="text-xs text-blue-700 hover:underline">
+                              Calendar app<span className="sr-only">: {label}</span>
+                            </a>
+                            <a
+                              href={`https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feedUrl(scope).replace(/^https?:/, "webcal:"))}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs text-blue-700 hover:underline"
+                            >
+                              Google Calendar
+                              <span className="sr-only">: {label} (opens in a new tab)</span>
+                            </a>
+                          </span>
+                        </div>
+                        <Input id={`feed-${scope}`} readOnly value={feedUrl(scope)} className="mt-1 font-mono text-xs" />
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-3 text-xs text-muted">
+                    Anyone with the link can see these dates, so keep it to yourself. Made {formatDate(feed.created_at)}
+                    {feed.last_used_at ? `, last read by a calendar app ${formatDate(feed.last_used_at)}` : ", not used yet"}.
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <form action={createCalendarFeed}>
+                      <ConfirmButton size="sm" variant="secondary" confirm="Make a new link? Calendars using the old one stop updating until you add the new one.">
+                        Reset link
+                      </ConfirmButton>
+                    </form>
+                    <form action={removeCalendarFeed}>
+                      <ConfirmButton size="sm" confirm="Turn off your calendar link? Calendars using it stop updating.">
+                        Turn off
+                      </ConfirmButton>
+                    </form>
+                  </div>
+                </>
+              ) : (
+                <form action={createCalendarFeed} className="mt-3">
+                  <Button type="submit" size="sm">
+                    <Icon name="calendar" className="h-3.5 w-3.5" />
+                    Make my subscription link
+                  </Button>
+                </form>
+              )}
+            </div>
           </Card>
 
           <Card title="Recent alerts" description="Deadline reminders from the daily scan, and changes to dates, venue or fees.">
@@ -168,6 +271,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
                     </Link>
                     <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
                       {a.kind === "change" && <Badge tone="amber">Changed</Badge>}
+                      {a.kind === "escalation" && <Badge tone="red">Not done</Badge>}
                       {a.due_date ? (
                         <>
                           {formatDate(a.due_date)} <DaysLeft days={daysUntil(a.due_date)} /> {a.centers?.code ?? "All centers"}
@@ -182,7 +286,10 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
             )}
           </Card>
 
-          <Card title="Reminder windows" description="Shown in the app, and emailed to the deadline owner and admins.">
+          <Card
+            title="Reminder windows"
+            description="Shown in the app, and emailed to the deadline owner and admins. Escalations go to supervisors and center coordinators when a deadline isn't marked done."
+          >
             {deadlineAlerts.length === 0 ? (
               <EmptyState icon="clock" title="No reminder windows configured" compact />
             ) : (
@@ -191,6 +298,12 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
                   <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                     <span>
                       <span className="font-medium text-ink">{a.name}</span>
+                      {a.kind === "escalation" && (
+                        <>
+                          {" "}
+                          <Badge tone="red">Escalation</Badge>
+                        </>
+                      )}
                       <span className="block text-muted">
                         {[...a.reminder_days].sort((x, y) => y - x).join(" / ")} days before · {a.centers?.code ?? "All centers"}
                       </span>

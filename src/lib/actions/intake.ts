@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { can } from "@/lib/auth/roles";
 import { requirePermission } from "@/lib/auth/session";
 import { approveCandidates, closeUnchanged, IntakeProblem, pullCandidates } from "@/lib/intake/pipeline";
-import { Constants } from "@/lib/supabase/database.types";
+import { Constants, type Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { dbMessage, fail, FormError, handle, ok, oneOf, text, url, type FormState } from "@/lib/forms";
 
@@ -39,6 +39,32 @@ export async function submitConferenceUrl(_: FormState, form: FormData): Promise
       redirect(`/discover/review/${data.id}${problem}`);
     }
     return ok(`Added ${new URL(submitted).host} to the review queue. A reviewer will check the page and approve what's correct.`);
+  });
+}
+
+/** Theme search (FR-06, SCRUM-39): send one search result to the review queue. */
+export async function queueSearchResult(_: FormState, form: FormData): Promise<FormState> {
+  return handle(async () => {
+    await requirePermission("conference:recommend");
+    const submitted = url(form, "url");
+    if (!submitted) throw new FormError("Missing the result's web address.");
+    let criteria: Record<string, unknown> = {};
+    try {
+      const raw = String(form.get("criteria") ?? "{}");
+      const parsed = raw.length <= 2000 ? JSON.parse(raw) : {};
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) criteria = parsed;
+    } catch {}
+    const supabase = await createClient();
+    const { error } = await supabase.from("intake_submissions").insert({
+      kind: "theme_search",
+      submitted_url: submitted,
+      conference_name: text(form, "title")?.slice(0, 200) ?? null,
+      search_criteria: criteria as Json,
+      notes: text(form, "query") ? `Found by theme search: ${text(form, "query")!.slice(0, 300)}` : null,
+    });
+    if (error) return fail(dbMessage(error));
+    revalidatePath("/discover");
+    return ok("Sent to the review queue.");
   });
 }
 

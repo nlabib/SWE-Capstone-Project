@@ -3,8 +3,9 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Paths that skip the sign-in redirect. /login and /signup are open to
 // anyone. /api/cron is called by Vercel Cron with no session; those routes
-// check CRON_SECRET themselves.
-const PUBLIC_PATHS = ["/login", "/signup", "/api/cron"];
+// check CRON_SECRET themselves. /api/calendar is fetched by calendar apps;
+// the secret token in its path is checked by public.calendar_feed().
+const PUBLIC_PATHS = ["/login", "/signup", "/api/cron", "/api/calendar"];
 
 function isPublicPath(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));

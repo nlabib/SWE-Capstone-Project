@@ -1,19 +1,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { daysUntil, formatDate, todayIso } from "@/lib/domain";
 import type { EmailSender } from "@/lib/email/sender";
+import { DisabledChat, type ChatSender } from "@/lib/messaging/chat";
 import type { Database } from "@/lib/supabase/database.types";
 import { appUrl, editionLabel, emailLayout, htmlTable } from "./format";
 import { fetchAll } from "./paged";
 import { addDays, reminderWindow } from "./schedule";
 
-// Daily alert scan (FR-15, FR-16). Works out which deadline reminders and
-// new-conference notices are due, records each as an in-app alert_events row,
+// Daily alert scan (FR-15, FR-16, FR-31). Works out which deadline
+// reminders, escalations and new-conference notices are due, records each as an in-app alert_events row,
 // and emails a digest to each recipient. Re-running is safe: dedupe_key keeps
 // an alert from firing twice, and email_deliveries records who has been
 // told, so a later run retries only the recipients a failed or cut-short run
 // missed.
 
 export type Db = SupabaseClient<Database>;
+
+/** Participation that still has deadlines to meet; matches ACTIVE_PARTICIPATION. */
+const GOING = ["requested", "recommended", "approved", "attended"] as const;
 
 /** New conferences added in the last week get a notice (once each). */
 const NEW_CONFERENCE_LOOKBACK_DAYS = 7;
@@ -27,7 +31,7 @@ const RETRY_AFTER_MS = 15 * 60 * 1000;
 
 export interface PlannedAlert {
   dedupeKey: string;
-  kind: "deadline" | "new_conference";
+  kind: "deadline" | "new_conference" | "escalation";
   configId: string;
   configName: string;
   conferenceId: string;
@@ -41,6 +45,8 @@ export interface PlannedAlert {
   title: string;
   detail: string;
   recipients: string[];
+  /** Escalations: who is going, "Name (CENTER)". */
+  going?: string[];
 }
 
 function check<T>(result: { data: T | null; error: { message: string } | null }): T {
@@ -67,11 +73,18 @@ async function planDueAlerts(db: Db, now: Date): Promise<PlannedAlert[]> {
       .eq("is_enabled", true),
   );
   const deadlineConfigs = configs.filter((c) => c.kind === "deadline" && c.reminder_days.length > 0);
+  const escalationConfigs = configs.filter((c) => c.kind === "escalation" && c.reminder_days.length > 0);
   const conferenceConfigs = configs.filter((c) => c.kind === "new_conference");
-  if (deadlineConfigs.length === 0 && conferenceConfigs.length === 0) return [];
+  if (deadlineConfigs.length === 0 && escalationConfigs.length === 0 && conferenceConfigs.length === 0) return [];
 
   const people = await fetchAll((from, to) =>
-    db.from("profiles").select("id, email, role, center_id").eq("is_active", true).not("email", "is", null).order("id").range(from, to),
+    db
+      .from("profiles")
+      .select("id, email, full_name, role, center_id")
+      .eq("is_active", true)
+      .not("email", "is", null)
+      .order("id")
+      .range(from, to),
   );
   const admins = unique(people.filter((p) => p.role === "admin").map((p) => p.email));
   const centerMembers = (centerIds: string[]) =>
@@ -79,8 +92,9 @@ async function planDueAlerts(db: Db, now: Date): Promise<PlannedAlert[]> {
 
   const planned: PlannedAlert[] = [];
 
-  if (deadlineConfigs.length > 0) {
-    const horizon = Math.max(...deadlineConfigs.flatMap((c) => c.reminder_days));
+  const timedConfigs = [...deadlineConfigs, ...escalationConfigs];
+  if (timedConfigs.length > 0) {
+    const horizon = Math.max(...timedConfigs.flatMap((c) => c.reminder_days));
     const deadlines = await fetchAll((from, to) =>
       db
         .from("deadlines")
@@ -90,6 +104,7 @@ async function planDueAlerts(db: Db, now: Date): Promise<PlannedAlert[]> {
         .gte("due_date", today)
         .lte("due_date", addDays(today, horizon))
         .neq("verification_status", "rejected")
+        .is("completed_at", null)
         .is("conference_editions.deleted_at", null)
         .is("conference_editions.conferences.deleted_at", null)
         .order("id")
@@ -132,6 +147,21 @@ async function planDueAlerts(db: Db, now: Date): Promise<PlannedAlert[]> {
           recipients: unique([owner, ...admins]),
         });
       }
+    }
+
+    const escalationHorizon = addDays(today, Math.max(0, ...escalationConfigs.flatMap((c) => c.reminder_days)));
+    const soon = escalationConfigs.length ? deadlines.filter((d) => d.due_date <= escalationHorizon) : [];
+    if (soon.length > 0) {
+      const requests = await fetchAll((from, to) =>
+        db
+          .from("participation_requests")
+          .select("edition_id, person_id, supervisor_id, center_id, centers(code)")
+          .in("status", [...GOING])
+          .in("edition_id", unique(soon.map((d) => d.conference_editions.id)))
+          .order("id")
+          .range(from, to),
+      );
+      planned.push(...planEscalations(escalationConfigs, soon, requests, people, now));
     }
   }
 
@@ -177,6 +207,83 @@ async function planDueAlerts(db: Db, now: Date): Promise<PlannedAlert[]> {
   return planned;
 }
 
+type Config = { id: string; name: string; reminder_days: number[]; center_id: string | null; deadline_type: string | null };
+type Person = { id: string; email: string | null; full_name: string | null; role: string; center_id: string | null };
+type Request = { edition_id: string; person_id: string; supervisor_id: string | null; center_id: string; centers: { code: string } | null };
+type DueDeadline = {
+  id: string;
+  due_date: string;
+  deadline_type: string;
+  center_id: string | null;
+  deadline_types: { label: string } | null;
+  centers: { code: string } | null;
+  conference_editions: { id: string; year: number; conferences: { id: string; name: string; acronym: string | null } };
+};
+
+/**
+ * Escalations (FR-31): a deadline inside an escalation window that nobody
+ * has marked done goes to the supervisors of the people going and to the
+ * coordinators of their centers. A deadline nobody is going for is skipped,
+ * unless it belongs to one center, whose coordinators still hear about it.
+ */
+export function planEscalations(
+  configs: Config[],
+  deadlines: DueDeadline[],
+  requests: Request[],
+  people: Person[],
+  now: Date,
+): PlannedAlert[] {
+  const planned: PlannedAlert[] = [];
+  const name = (id: string) => {
+    const p = people.find((x) => x.id === id);
+    return p?.full_name || p?.email || "Someone";
+  };
+  for (const config of configs) {
+    for (const d of deadlines) {
+      if (config.deadline_type && d.deadline_type !== config.deadline_type) continue;
+      const edition = d.conference_editions;
+      const going = requests.filter(
+        (r) =>
+          r.edition_id === edition.id &&
+          (!d.center_id || r.center_id === d.center_id) &&
+          (!config.center_id || r.center_id === config.center_id),
+      );
+      const centers = d.center_id ? [d.center_id] : unique(going.map((r) => r.center_id));
+      if (config.center_id && !centers.includes(config.center_id)) continue;
+      if (going.length === 0 && !d.center_id) continue;
+      const daysLeft = daysUntil(d.due_date, now);
+      const windowDays = reminderWindow(daysLeft, config.reminder_days);
+      if (windowDays == null) continue;
+
+      const forCenters = config.center_id ? [config.center_id] : centers;
+      const supervisors = going.map((r) => (r.supervisor_id ? people.find((p) => p.id === r.supervisor_id)?.email : null));
+      const coordinators = people.filter((p) => p.role === "coordinator" && p.center_id && forCenters.includes(p.center_id)).map((p) => p.email);
+      const type = d.deadline_types?.label ?? "Deadline";
+      const goingNames = going.map((r) => `${name(r.person_id)} (${r.centers?.code ?? "?"})`).sort();
+      const when = daysLeft === 0 ? "due today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`;
+      planned.push({
+        dedupeKey: `escalation:${config.id}:${d.id}:${windowDays}:${d.due_date}`,
+        kind: "escalation",
+        configId: config.id,
+        configName: config.name,
+        conferenceId: edition.conferences.id,
+        editionId: edition.id,
+        deadlineId: d.id,
+        centerId: d.center_id,
+        centerCode: d.centers?.code ?? null,
+        windowDays,
+        dueDate: d.due_date,
+        daysLeft,
+        title: `${editionLabel(edition.conferences, edition.year)}: ${type} not done`,
+        detail: `${type} on ${formatDate(d.due_date)}, ${when}, not marked done.${goingNames.length ? ` Going: ${goingNames.join(", ")}.` : ""}`,
+        recipients: unique([...supervisors, ...coordinators]),
+        going: goingNames,
+      });
+    }
+  }
+  return planned;
+}
+
 /** The alert_events rows already raised for these dedupe keys. */
 async function raisedEvents(db: Db, keys: string[]): Promise<Map<string, { id: string; createdAt: string }>> {
   const raised = new Map<string, { id: string; createdAt: string }>();
@@ -205,12 +312,14 @@ async function deliveredPairs(db: Db, eventIds: string[]): Promise<Set<string>> 
 
 export interface AlertEmail {
   to: string;
-  kind: "deadline_alerts" | "new_conferences";
+  kind: "deadline_alerts" | "new_conferences" | "escalations";
   subject: string;
   html: string;
   text: string;
   alerts: PlannedAlert[];
 }
+
+const EMAIL_KIND = { deadline: "deadline_alerts", escalation: "escalations", new_conference: "new_conferences" } as const;
 
 /** One digest email per recipient per kind. */
 export function buildAlertEmails(alerts: PlannedAlert[], env?: Record<string, string | undefined>): AlertEmail[] {
@@ -218,7 +327,7 @@ export function buildAlertEmails(alerts: PlannedAlert[], env?: Record<string, st
   const byKey = new Map<string, AlertEmail>();
   for (const alert of alerts) {
     for (const to of alert.recipients) {
-      const kind = alert.kind === "deadline" ? "deadline_alerts" : "new_conferences";
+      const kind = EMAIL_KIND[alert.kind];
       const key = `${kind}:${to.toLowerCase()}`;
       const email = byKey.get(key) ?? { to, kind, subject: "", html: "", text: "", alerts: [] };
       email.alerts.push(alert);
@@ -243,6 +352,31 @@ export function buildAlertEmails(alerts: PlannedAlert[], env?: Record<string, st
       });
       email.text = [
         "Upcoming conference deadlines",
+        "",
+        ...rows.map((a) => `- ${a.title}: ${a.detail}`),
+        ...(link ? ["", `${link}/deadlines`] : []),
+      ].join("\n");
+    } else if (email.kind === "escalations") {
+      const rows = [...email.alerts].sort((a, b) => (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
+      email.subject = n === 1 ? `Not done yet: ${email.alerts[0].title.replace(/ not done$/, "")}` : `${n} conference deadlines not done yet`;
+      email.html = emailLayout({
+        title: "Conference deadlines that aren't done yet",
+        intro: `${n} deadline${n === 1 ? " is" : "s are"} close and not marked done. Please check in with the people going.`,
+        body: htmlTable(
+          ["Conference", "Deadline", "Date", "Days left", "Going"],
+          rows.map((a) => [
+            a.title.split(": ")[0],
+            a.title.split(": ").slice(1).join(": ").replace(/ not done$/, ""),
+            formatDate(a.dueDate),
+            a.daysLeft === 0 ? "Today" : a.daysLeft,
+            a.going?.length ? a.going.join(", ") : (a.centerCode ?? "—"),
+          ]),
+        ),
+        footer: "You get these because you supervise someone going to the conference or coordinate their center. Mark the deadline done on the Deadlines page to stop them.",
+        link: link && `${link}/deadlines`,
+      });
+      email.text = [
+        "Conference deadlines that aren't done yet",
         "",
         ...rows.map((a) => `- ${a.title}: ${a.detail}`),
         ...(link ? ["", `${link}/deadlines`] : []),
@@ -294,13 +428,34 @@ export interface AlertRunSummary {
   emailsSkipped: number;
   emailsFailed: number;
   emailNote?: string;
+  /** Team chat digest of the new alerts: sent, skipped (no webhook) or failed. */
+  chat?: "sent" | "skipped" | "failed";
+  chatNote?: string;
+}
+
+/** The team-chat digest for a run's new alerts, or null when there are none. */
+export function alertChatMessage(alerts: PlannedAlert[], env?: Record<string, string | undefined>) {
+  if (alerts.length === 0) return null;
+  const order = { escalation: 0, deadline: 1, new_conference: 2 } as const;
+  const sorted = [...alerts].sort((a, b) => order[a.kind] - order[b.kind] || (a.dueDate ?? "").localeCompare(b.dueDate ?? ""));
+  const link = appUrl(env);
+  return {
+    title: `CCSE conference alerts: ${alerts.length} new`,
+    lines: sorted.map((a) => `${a.title}. ${a.detail}`),
+    link: link && `${link}/deadlines`,
+  };
 }
 
 /**
  * Raise and email everything due, and retry earlier alerts for anyone whose
  * email failed or was never attempted. Needs the service-role client.
  */
-export async function runAlerts(db: Db, sender: EmailSender, now = new Date()): Promise<AlertRunSummary> {
+export async function runAlerts(
+  db: Db,
+  sender: EmailSender,
+  now = new Date(),
+  chat: ChatSender = new DisabledChat(),
+): Promise<AlertRunSummary> {
   const due = await planDueAlerts(db, now);
   const summary: AlertRunSummary = { alertsRaised: 0, alertsRetried: 0, emailsSent: 0, emailsSkipped: 0, emailsFailed: 0 };
   if (due.length === 0) return summary;
@@ -370,6 +525,15 @@ export async function runAlerts(db: Db, sender: EmailSender, now = new Date()): 
         })
         .select("id"),
     );
+  }
+
+  // New alerts only, so a re-run or retry never posts the same alert twice.
+  const message = alertChatMessage(raised);
+  if (message) {
+    const result = await chat.post(message);
+    summary.chat = result.status;
+    if (result.status === "skipped") summary.chatNote = result.reason;
+    if (result.status === "failed") summary.chatNote = result.error;
   }
   return summary;
 }

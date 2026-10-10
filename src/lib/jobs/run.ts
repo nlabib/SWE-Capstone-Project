@@ -17,6 +17,7 @@ export function jobSettings(env: Record<string, string | undefined> = process.en
     serviceKey: !!env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
     email: !!env.RESEND_API_KEY?.trim(),
     emailFrom: env.EMAIL_FROM?.trim() || null,
+    chat: !!env.ALERTS_WEBHOOK_URL?.trim(),
   };
 }
 

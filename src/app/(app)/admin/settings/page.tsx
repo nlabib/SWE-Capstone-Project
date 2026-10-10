@@ -59,6 +59,7 @@ function AlertFields({ a, centers, themes, types }: { a?: Alert; centers: Option
             options={[
               { value: "deadline", label: "Upcoming deadlines" },
               { value: "new_conference", label: "Newly added conferences" },
+              { value: "escalation", label: "Escalate unfinished deadlines" },
             ]}
           />
         </Field>
@@ -66,9 +67,12 @@ function AlertFields({ a, centers, themes, types }: { a?: Alert; centers: Option
       <Field label="Center">
         <Select name="center_id" defaultValue={a?.center_id ?? ""} placeholder="All centers" options={centers} />
       </Field>
-      {(!a || kind === "deadline") && (
+      {(!a || kind !== "new_conference") && (
         <>
-          <Field label="Remind this many days before" hint="For deadline alerts, e.g. 90, 60, 30, 14, 7.">
+          <Field
+            label="Remind this many days before"
+            hint={kind === "escalation" ? "Supervisors and coordinators hear when a deadline this close isn't marked done." : "For deadline alerts, e.g. 90, 60, 30, 14, 7."}
+          >
             <Input name="reminder_days" defaultValue={a ? a.reminder_days.join(", ") : "90, 60, 30, 14, 7"} />
           </Field>
           <Field label="Deadline type">
@@ -139,12 +143,12 @@ export default async function SettingsPage() {
           </div>
         </Card>
 
-        <Card id="alerts" title="Alert windows" description="The daily alert job reads these. Each alert fires once per deadline and window.">
+        <Card id="alerts" title="Alert windows" description="The daily alert job reads these. Each alert fires once per deadline and window. Escalations go to supervisors and center coordinators when a deadline isn't marked done.">
           <ul className="divide-y divide-line">
             {alerts.map((a) => (
               <li key={a.id} className="py-3 first:pt-0">
                 <p className="mb-2 text-xs font-medium tracking-wide text-muted uppercase">
-                  {a.kind === "deadline" ? "Upcoming deadlines" : "Newly added conferences"}
+                  {a.kind === "deadline" ? "Upcoming deadlines" : a.kind === "escalation" ? "Escalate unfinished deadlines" : "Newly added conferences"}
                 </p>
                 <ActionForm
                   action={updateAlertConfiguration}

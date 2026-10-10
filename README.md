@@ -54,6 +54,8 @@ Discover > "Check a conference by its website" reads the official page on the se
 
 Extraction is deterministic: JSON-LD `Event` data first, then OpenGraph/meta tags and the page title, then dates and labelled deadlines in the page text. Nothing is guessed; a field the page doesn't state is left out. Each value is stored as a pending `extraction_suggestions` row with its confidence, next to a `source_evidence` row for the page.
 
+Discover > "Search by theme" (SCRUM-39) runs one web search built from a theme, topic words, year, place and industry, and lists at most 10 results. It never crawls: results already in the catalog or the queue are flagged, and "Send to review" queues a result as a `theme_search` submission (with the criteria in `search_criteria`) that goes through the same URL check. The search runs through `src/lib/discovery/search.ts` (Brave Search by default, `BRAVE_SEARCH_API_KEY`); without a key the card says "needs API key" and offers the same search on WikiCFP and Google.
+
 Reviewers (admin, research office, coordinator) approve on `/discover/review/<id>`. Blank catalog fields start ticked; values that would replace a recorded one start unticked and are labelled. If the record changed after the page was checked, approval refuses to write and asks for a fresh check, so verified values are never silently overwritten. Approval creates or updates the right edition (other years are never touched), saves accepted deadlines as verified, and marks the source verified with who and when. Contributors' submissions wait in the queue until a reviewer pulls the page.
 
 ## Continuous integration
@@ -73,7 +75,7 @@ Pushes to `main` deploy to production on Vercel; other branches get preview depl
 
 Three Vercel Cron jobs (see `vercel.json`) call protected route handlers once a day:
 
-- `/api/cron/deadline-alerts` (12:00 UTC) raises in-app alerts when a deadline enters a reminder window from `alert_configurations` (default 90/60/30/14/7 days) and when a new conference is added for a center. Each alert fires once (`alert_events.dedupe_key`). The deadline owner and admins get a digest email; new-conference notices go to members of the interested centers.
+- `/api/cron/deadline-alerts` (12:00 UTC) raises in-app alerts when a deadline enters a reminder window from `alert_configurations` (default 90/60/30/14/7 days) and when a new conference is added for a center. Each alert fires once (`alert_events.dedupe_key`). The deadline owner and admins get a digest email; new-conference notices go to members of the interested centers. Escalation rules (`kind = 'escalation'`, default 3 days) tell the supervisors of the people going and their center coordinators when a deadline is that close and nobody has marked it done on the Deadlines page (SCRUM-90). Done deadlines get no more reminders. When `ALERTS_WEBHOOK_URL` is set, each run's new alerts are also posted to one Teams or Slack channel.
 - `/api/cron/site-recheck` (11:00 UTC) rechecks up to 12 official conference websites not checked in 30 days, through the same intake pipeline as Discover. New details become a pending submission in the review queue; a site that matches the catalog or can't be loaded is closed with a note. Conference pages show when the site was last checked. No email.
 - `/api/cron/director-reports` (13:00 UTC) sends every `report_subscriptions` row that is due, with the CSV attached, then schedules the next one from its frequency (weekly by default; the cadence is still a sponsor decision). Each report opens with headline sponsor metrics for its center and the current year (papers accepted, expenditure, cost per accepted paper, participation, joint activity), and attaches a metrics CSV when CSVs are on.
 
@@ -82,6 +84,11 @@ Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (Resend 
 - `CRON_SECRET`: Vercel Cron sends it as a bearer token. Without it the routes refuse every request.
 - `SUPABASE_SERVICE_ROLE_KEY`: the jobs read and write past RLS. Server-only.
 - `RESEND_API_KEY` and `EMAIL_FROM`: without a key, alerts still appear in the app and every email is skipped, not failed. Admin shows "needs API key".
+- `ALERTS_WEBHOOK_URL` (optional): an https Teams Workflows or Slack incoming-webhook URL for the team-chat digest (`src/lib/messaging/chat.ts`). Text messages wait on the sponsor's choice of provider.
+
+## Calendar subscriptions
+
+Deadlines > "Subscribe instead" gives each person one secret link per scope (`/api/calendar/<token>?scope=mine|all|<center>`) that Outlook, Google or Apple Calendar can poll (SCRUM-91). Calendar apps send no session, so the route calls `public.calendar_feed(token)`, a security-definer function that returns the same events as the signed-in download, only for an active account's token. "Reset link" replaces the token; "Turn off" deletes it.
 
 Admin > "Alerts and report emails" previews what the next run would raise and send (read-only), shows recent runs and emails, and has Run now / Send now buttons.
 
