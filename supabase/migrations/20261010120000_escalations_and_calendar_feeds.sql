@@ -139,3 +139,31 @@ end;
 $$;
 revoke execute on function public.calendar_feed(text) from public;
 grant execute on function public.calendar_feed(text) to anon, authenticated;
+
+-- ===========================================================================
+-- 4. Theme search: which results are already waiting for review (SCRUM-39)
+-- ===========================================================================
+
+-- Contributors only see their own submissions, so this answers "is this
+-- page already queued?" for any member without showing anyone else's rows.
+-- URLs compare without scheme, www., query, fragment or trailing slash.
+create or replace function private.url_key(u text)
+returns text
+language sql immutable set search_path = ''
+as $$
+  select lower(regexp_replace(regexp_replace(split_part(split_part(u, '#', 1), '?', 1), '^[a-z]+://(www\.)?', '', 'i'), '/+$', ''))
+$$;
+
+create or replace function public.queued_urls(urls text[])
+returns setof text
+language sql stable security definer set search_path = ''
+as $$
+  select u from unnest(urls[1:50]) as u
+  where (select private.is_member())
+    and exists (
+      select 1 from public.intake_submissions s
+      where s.status = 'pending' and s.submitted_url is not null
+        and private.url_key(s.submitted_url) = private.url_key(u))
+$$;
+revoke execute on function public.queued_urls(text[]) from public;
+grant execute on function public.queued_urls(text[]) to authenticated;

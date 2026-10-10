@@ -2047,6 +2047,7 @@ export type Database = {
     }
     Functions: {
       calendar_feed: { Args: { feed_token: string }; Returns: Json }
+      queued_urls: { Args: { urls: string[] }; Returns: string[] }
     }
     Enums: {
       app_role:

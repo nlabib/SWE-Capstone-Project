@@ -48,7 +48,7 @@ async function runThemeSearch(criteria: DiscoveryCriteria): Promise<{ result: Se
   if (!hasSearchTerms(criteria)) return null;
   const result = await cachedSearch(getSearchProvider(), buildDiscoveryQuery(criteria));
   if (result.status !== "ok") return { result, hits: [] };
-  const { catalog, queuedUrls } = await getDiscoveryContext();
+  const { catalog, queuedUrls } = await getDiscoveryContext(result.hits.map((h) => h.url));
   return { result, hits: markHits(result.hits, catalog, queuedUrls) };
 }
 

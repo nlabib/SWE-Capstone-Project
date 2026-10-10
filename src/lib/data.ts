@@ -361,13 +361,17 @@ export async function listPendingSubmissions() {
   );
 }
 
-/** What theme-search results are checked against: catalog websites and URLs already queued. */
-export async function getDiscoveryContext() {
+/**
+ * What theme-search results are checked against: catalog websites, and which
+ * of these URLs already wait for review. queued_urls() answers that for any
+ * member, since contributors can't see other people's submissions.
+ */
+export async function getDiscoveryContext(urls: string[]) {
   const [catalog, queued] = await Promise.all([
     query((s) => s.from("conferences").select("id, name, acronym, official_domain").is("deleted_at", null)),
-    query((s) => s.from("intake_submissions").select("submitted_url").eq("status", "pending").not("submitted_url", "is", null)),
+    query((s) => s.rpc("queued_urls", { urls })),
   ]);
-  return { catalog, queuedUrls: queued.map((q) => q.submitted_url) };
+  return { catalog, queuedUrls: queued };
 }
 
 /** Pending intake submissions this user can see, for the sidebar badge. */
