@@ -93,6 +93,8 @@ export type PlanOptions = {
   newId?: () => string;
   /** YYYY-MM-DD; defaults to now. */
   today?: string;
+  /** False when the importer can't write planning records (budget roles only); statuses are then skipped. */
+  canPlan?: boolean;
 };
 
 // --- outputs ---------------------------------------------------------------
@@ -432,7 +434,11 @@ function parseRow(cells: string[], rowNumber: number, columns: ColumnMap, snap: 
 
   for (const c of deadlineCells) {
     if (isTbd(c.raw)) continue;
-    const date = parseDate(c.raw, row.year);
+    let date = parseDate(c.raw, row.year);
+    // "Dec 1" with no year: the latest such date on or before the conference,
+    // not nine months after it.
+    const start = row.edition.start_date;
+    if (date && start && date > start && !parseDate(c.raw) && row.year != null) date = parseDate(c.raw, row.year - 1);
     if (date) row.deadlines.push({ type: c.type, date });
     else {
       warn(`${c.label}: couldn't read the date "${c.raw}"; kept in notes.`);
@@ -791,6 +797,10 @@ export function planImport(table: Table, snap: Snapshot, opts: PlanOptions): Imp
       const plannedCenters = new Set<string>();
       for (const row of rows) {
         if (!row.planningStatus) continue;
+        if (opts.canPlan === false) {
+          row.result.issues.push({ level: "warning", message: "Has a planning status, but your role can't record planning; ask a coordinator or finance officer." });
+          continue;
+        }
         const centers = row.centers;
         if (!centers.length) {
           row.result.issues.push({ level: "warning", message: "Has a planning status but no center, so no planning record was made." });

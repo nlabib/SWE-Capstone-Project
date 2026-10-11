@@ -82,6 +82,9 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   // CAC and CDSA get side-by-side assessments; CCSE is broader interest.
   const evalCenters = centers.filter((c) => c.code !== "CCSE");
   const noEditions = editions.length === 0;
+  // "Edit" on a row opens the form with that record's saved values, so
+  // recording actuals later doesn't blank the estimate.
+  const editing = canEdit ? records.find((r) => r.id === param(params.edit)) : undefined;
   const summary = budgetSummary(records);
   const budgetTotal = records
     .filter((r) => r.statusCode !== "not_attending")
@@ -167,6 +170,11 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                       <span className="block text-xs text-muted">
                         {[r.period, r.attendees != null && `${r.attendees} attending`].filter(Boolean).join(" · ")}
                       </span>
+                      {canEdit && (
+                        <Link href={`/plan?edit=${r.id}#budget`} className="text-xs font-medium text-blue-700 hover:underline">
+                          Edit
+                        </Link>
+                      )}
                     </Td>
                     <Td>{r.center}</Td>
                     <Td>
@@ -244,24 +252,38 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
           <Disclosure
             id="budget"
             icon="dollar"
-            title="Add or update a budget estimate"
-            description="Pick an edition and center. Saving again for the same pair updates it."
-            defaultOpen={records.length === 0}
+            title={editing ? `Update ${editing.edition} (${editing.center})` : "Add or update a budget estimate"}
+            description={
+              editing
+                ? "Saved values are filled in. Change what's new and save."
+                : "Pick an edition and center. Saving again for the same pair replaces it, so use Edit on a row to change one."
+            }
+            defaultOpen={records.length === 0 || !!editing}
           >
-            <ActionForm action={savePlanningRecord} submitLabel="Save planning record" className="grid gap-y-5">
+            <ActionForm key={editing?.id ?? "new"} action={savePlanningRecord} submitLabel="Save planning record" className="grid gap-y-5">
               <FormSection title="What and who">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Edition" required>
-                    <Select name="edition_id" required options={editions} />
+                    <Select name="edition_id" required defaultValue={editing?.editionId} options={editions} />
                   </Field>
                   <Field label="Center" required>
-                    <Select name="center_id" required options={centers.map((c) => ({ value: c.id, label: c.code }))} />
+                    <Select
+                      name="center_id"
+                      required
+                      defaultValue={editing?.centerId}
+                      options={centers.map((c) => ({ value: c.id, label: c.code }))}
+                    />
                   </Field>
                   <Field label="Planning status" required>
-                    <Select name="status_code" required options={statuses.map((s) => ({ value: s.code, label: s.label }))} />
+                    <Select
+                      name="status_code"
+                      required
+                      defaultValue={editing?.statusCode}
+                      options={statuses.map((s) => ({ value: s.code, label: s.label }))}
+                    />
                   </Field>
                   <Field label="Expected attendees">
-                    <Input name="attendees" type="number" min={0} step={1} inputMode="numeric" />
+                    <Input name="attendees" type="number" min={0} step={1} inputMode="numeric" defaultValue={editing?.attendees ?? undefined} />
                   </Field>
                 </div>
               </FormSection>
@@ -271,67 +293,68 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               >
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Registration">
-                    <Input name="registration" {...money()} />
+                    <Input name="registration" {...money()} defaultValue={editing?.registration ?? undefined} />
                   </Field>
                   <Field label="Airfare / mileage">
-                    <Input name="travel" {...money()} />
+                    <Input name="travel" {...money()} defaultValue={editing?.travel ?? undefined} />
                   </Field>
                   <Field label="Accommodation">
-                    <Input name="lodging" {...money()} />
+                    <Input name="lodging" {...money()} defaultValue={editing?.lodging ?? undefined} />
                   </Field>
                   <Field label="Visa">
-                    <Input name="visa" {...money()} />
+                    <Input name="visa" {...money()} defaultValue={editing?.visa ?? undefined} />
                   </Field>
                   <Field label="Local transport">
-                    <Input name="local_transport" {...money()} />
+                    <Input name="local_transport" {...money()} defaultValue={editing?.localTransport ?? undefined} />
                   </Field>
                   <Field label="Publication charges">
-                    <Input name="publication" {...money()} />
+                    <Input name="publication" {...money()} defaultValue={editing?.publication ?? undefined} />
                   </Field>
                   <Field label="Other">
-                    <Input name="other" {...money()} />
+                    <Input name="other" {...money()} defaultValue={editing?.other ?? undefined} />
                   </Field>
                   <Field label="Currency" hint="Three letters, e.g. USD, EUR.">
-                    <Input name="currency" defaultValue="USD" maxLength={3} />
+                    <Input name="currency" defaultValue={editing?.currency ?? "USD"} maxLength={3} />
                   </Field>
                   <Field label="Exchange rate to USD" hint="1 EUR = ? USD. Ignored for USD.">
-                    <Input name="exchange_rate" type="number" min={0} step="0.0001" defaultValue="1" />
+                    <Input name="exchange_rate" type="number" min={0} step="0.0001" defaultValue={editing?.exchangeRate ?? 1} />
                   </Field>
                 </div>
               </FormSection>
               <FormSection title="Funding and discounts">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Discount">
-                    <Input name="discount" {...money()} />
+                    <Input name="discount" {...money()} defaultValue={editing?.discount ?? undefined} />
                   </Field>
                   <Field label="Discount note" hint="Student, early bird, group…">
-                    <Input name="discount_note" />
+                    <Input name="discount_note" defaultValue={editing?.discountNote ?? undefined} />
                   </Field>
                   <Field label="Funding amount">
-                    <Input name="funding_amount" {...money()} />
+                    <Input name="funding_amount" {...money()} defaultValue={editing?.funding ?? undefined} />
                   </Field>
                   <Field label="Funding source">
                     <Select
                       name="funding_source_id"
+                      defaultValue={editing?.fundingSourceId ?? undefined}
                       placeholder={funding.length ? "None" : "No sources yet"}
                       options={funding.filter((f) => f.is_active).map((f) => ({ value: f.id, label: f.name }))}
                     />
                   </Field>
                   <Field label="Funding note" hint="Free text, if no source fits.">
-                    <Input name="funding" />
+                    <Input name="funding" defaultValue={editing?.fundingNote ?? undefined} />
                   </Field>
                   <Field label="Budget period" hint="For example FY2027 or AY2026-27.">
-                    <Input name="period" />
+                    <Input name="period" defaultValue={editing?.period ?? undefined} />
                   </Field>
                 </div>
               </FormSection>
               <FormSection title="After the trip" description="Record what was actually spent and where reimbursement stands.">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                   <Field label="Actual total">
-                    <Input name="actual_total" {...money()} />
+                    <Input name="actual_total" {...money()} defaultValue={editing?.actual ?? undefined} />
                   </Field>
                   <Field label="Reimbursement">
-                    <Select name="reimbursement_status" defaultValue="not_started" options={options(REIMBURSEMENT_LABELS)} />
+                    <Select name="reimbursement_status" defaultValue={editing?.reimbursement ?? "not_started"} options={options(REIMBURSEMENT_LABELS)} />
                   </Field>
                 </div>
               </FormSection>

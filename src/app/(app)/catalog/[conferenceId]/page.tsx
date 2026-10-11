@@ -164,7 +164,7 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
         }
         actions={
           <>
-            {can(user.role, "planning:edit") && (
+            {(can(user.role, "planning:edit") || can(user.role, "evaluation:edit")) && (
               <ButtonLink href="/plan">
                 <Icon name="plan" />
                 Evaluate &amp; plan
@@ -192,7 +192,7 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           className="mb-4"
           title={`Decision summary: ${c.acronym || c.name} ${focus.year}`}
           description="What a center needs to decide on this edition, in one place."
-          aside={can(user.role, "planning:edit") ? <CardLink href="/plan">Evaluate & plan</CardLink> : undefined}
+          aside={can(user.role, "planning:edit") || can(user.role, "evaluation:edit") ? <CardLink href="/plan">Evaluate & plan</CardLink> : undefined}
         >
           <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <Detail
@@ -580,7 +580,7 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
                   <Td>{yearOf.get(p.edition_id)}</Td>
                   <Td>{p.centers?.code}</Td>
                   <Td>{p.planning_statuses && <PlanningStatusBadge code={p.planning_statuses.code} label={p.planning_statuses.label} />}</Td>
-                  <Td>{formatMoney(p.estimated_total)}</Td>
+                  <Td>{formatMoney(p.estimated_total_usd)}</Td>
                 </tr>
               ))}
             </Table>

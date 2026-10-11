@@ -95,12 +95,15 @@ async function saveLinks(supabase: Supabase, conferenceId: string, form: FormDat
     if (r.error) return r.error;
   }
 
+  // Same for centers: the form only lists active ones.
   const existing = await supabase
     .from("conference_center_interests")
-    .select("center_id")
+    .select("center_id, centers(is_active)")
     .eq("conference_id", conferenceId);
   if (existing.error) return existing.error;
-  const removed = existing.data.map((r) => r.center_id).filter((id) => !centerIds.includes(id));
+  const removed = existing.data
+    .filter((r) => r.centers?.is_active !== false && !centerIds.includes(r.center_id))
+    .map((r) => r.center_id);
   if (removed.length) {
     const r = await supabase
       .from("conference_center_interests")
@@ -124,7 +127,7 @@ async function saveLinks(supabase: Supabase, conferenceId: string, form: FormDat
 
 export async function createConference(_: FormState, form: FormData): Promise<FormState> {
   return handle(async () => {
-    await requirePermission("catalog:edit");
+    const user = await requirePermission("catalog:edit");
     const supabase = await createClient();
     const fields = conferenceFields(form);
     if (form.get("allow_duplicate") !== "on") {
@@ -140,10 +143,16 @@ export async function createConference(_: FormState, form: FormData): Promise<Fo
     // Created from a review-queue submission: mark it approved and link it.
     const submissionId = text(form, "submission_id");
     if (submissionId) {
-      await supabase
+      const reviewed = await supabase
         .from("intake_submissions")
-        .update({ status: "approved", conference_id: data.id, reviewed_at: new Date().toISOString() })
-        .eq("id", submissionId);
+        .update({ status: "approved", conference_id: data.id, reviewed_by: user.id, reviewed_at: new Date().toISOString() })
+        .eq("id", submissionId)
+        .select("id");
+      if (reviewed.error || reviewed.data.length === 0) {
+        return fail(
+          `Conference saved, but the submission is still in the review queue${reviewed.error ? `: ${dbMessage(reviewed.error)}` : ""}. Reject it there so nobody adds it twice.`,
+        );
+      }
       // Values pulled from the page weren't used; take them out of review.
       await supabase
         .from("extraction_suggestions")

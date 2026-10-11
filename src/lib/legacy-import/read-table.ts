@@ -70,11 +70,14 @@ function unzip(buf: Buffer): Map<string, Buffer> {
     const start = localOffset + 30 + localNameLen + localExtraLen;
     const data = buf.subarray(start, start + compressedSize);
     if (method === 0) files.set(name, data);
-    else if (method === 8) files.set(name, inflateRawSync(data));
+    // Cap the inflated size so a tiny "zip bomb" can't exhaust memory.
+    else if (method === 8) files.set(name, inflateRawSync(data, { maxOutputLength: MAX_INFLATED }));
     p += 46 + nameLen + extraLen + commentLen;
   }
   return files;
 }
+
+const MAX_INFLATED = 20 * 1024 * 1024;
 
 // --- xlsx ------------------------------------------------------------------
 
@@ -136,7 +139,7 @@ function columnIndex(ref: string): number {
 /** Excel serial day number to YYYY-MM-DD. */
 export function excelSerialToIso(serial: number, date1904 = false): string {
   const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30);
-  return new Date(epoch + Math.round(serial) * 86_400_000).toISOString().slice(0, 10);
+  return new Date(epoch + Math.floor(serial) * 86_400_000).toISOString().slice(0, 10);
 }
 
 function resolvePath(base: string, target: string): string {

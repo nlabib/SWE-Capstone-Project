@@ -39,12 +39,14 @@ export default async function DashboardPage() {
   const isAdmin = can(user.role, "admin:manage");
   const canEditCatalog = can(user.role, "catalog:edit");
   const canRecommend = can(user.role, "conference:recommend");
-  const [counts, attention, deadlines, subscriptions] = await Promise.all([
+  const [counts, attention, allDeadlines, subscriptions] = await Promise.all([
     getDashboardCounts(),
     listEditionsNeedingAttention(),
     listDeadlines({ upcomingOnly: true }),
     isAdmin ? listReportSubscriptions() : Promise.resolve([]),
   ]);
+  // Done and rejected deadlines aren't approaching work.
+  const deadlines = allDeadlines.filter((d) => !d.completedAt && d.verification !== "rejected");
   const firstName = user.fullName?.split(/\s+/)[0];
   const needsReview = counts.needsVerification + counts.pendingSubmissions;
   const soon = deadlines.filter((d) => daysUntil(d.dueDate) <= 14).length;

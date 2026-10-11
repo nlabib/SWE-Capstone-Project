@@ -34,3 +34,16 @@ test("scopes pick the same events as the download", () => {
   assert.equal(edition.url, "https://cipp.example/catalog/c1");
   assert.equal(done.title, "Camera-Ready Submission: ICSE 2027 (done)");
 });
+
+test("an all-centers deadline on an undated edition still shows in its centers' calendars", () => {
+  const entries = entriesFromFeed({
+    deadlines: [
+      { id: "d9", edition_id: "e9", due_date: "2027-02-01", type: "Call for Papers", center: null, completed: false, conference_id: "c9", name: "Undated", acronym: null, year: 2027, centers: ["CAC"] },
+    ],
+    editions: [],
+    mine: [],
+  });
+  const uids = (scope: string) => calendarEvents(entries, scope, "https://cipp.example").map((e) => e.uid);
+  assert.deepEqual(uids("CAC"), ["deadline-d9"]);
+  assert.deepEqual(uids("CDSA"), []);
+});

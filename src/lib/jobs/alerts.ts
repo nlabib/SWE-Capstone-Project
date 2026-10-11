@@ -372,7 +372,7 @@ export function buildAlertEmails(alerts: PlannedAlert[], env?: Record<string, st
             a.going?.length ? a.going.join(", ") : (a.centerCode ?? "—"),
           ]),
         ),
-        footer: "You get these because you supervise someone going to the conference or coordinate their center. Mark the deadline done on the Deadlines page to stop them.",
+        footer: "You get these because you supervise someone going to the conference or coordinate their center. A coordinator or the research office marks the deadline done on the Deadlines page to stop them.",
         link: link && `${link}/deadlines`,
       });
       email.text = [

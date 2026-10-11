@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { can } from "@/lib/auth/roles";
 import { requirePermission } from "@/lib/auth/session";
 import { applyOps, loadSnapshot } from "@/lib/legacy-import/apply";
 import { planImport, type ImportPlan } from "@/lib/legacy-import/plan";
@@ -56,6 +57,7 @@ export async function runLegacyImport(_: LegacyImportState, form: FormData): Pro
   const plan = planImport(payload.table, await loadSnapshot(supabase), {
     source: payload.source,
     defaultYear: payload.defaultYear,
+    canPlan: can(user.role, "planning:edit"),
   });
   if (plan.fatal) return { ok: false, message: plan.fatal, mode, source: payload.source, plan: view(plan) };
 

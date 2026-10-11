@@ -219,13 +219,15 @@ export async function listPlanningRecords() {
     s
       .from("planning_records")
       .select(
-        `id, registration_cost, airfare_mileage_cost, lodging_cost, other_cost, visa_cost, local_transport_cost, publication_cost, discount_amount, discount_note, funding_amount, gross_total, estimated_total, estimated_total_usd, actual_total, actual_total_usd, currency, exchange_rate, reimbursement_status, expected_attendees, funding_source, funding_sources(name), budget_period, planning_statuses(code, label), centers(code), ${EDITION_JOIN}`,
+        `id, edition_id, center_id, funding_source_id, registration_cost, airfare_mileage_cost, lodging_cost, other_cost, visa_cost, local_transport_cost, publication_cost, discount_amount, discount_note, funding_amount, gross_total, estimated_total, estimated_total_usd, actual_total, actual_total_usd, currency, exchange_rate, reimbursement_status, expected_attendees, funding_source, funding_sources(name), budget_period, planning_statuses(code, label), centers(code), ${EDITION_JOIN}`,
       )
       .is("conference_editions.deleted_at", null),
   );
   return rows
     .map((p) => ({
       id: p.id,
+      editionId: p.edition_id,
+      centerId: p.center_id,
       center: p.centers?.code ?? "—",
       statusCode: p.planning_statuses?.code ?? "",
       status: p.planning_statuses?.label ?? "—",
@@ -245,9 +247,12 @@ export async function listPlanningRecords() {
       actual: p.actual_total,
       actualUsd: p.actual_total_usd,
       currency: p.currency,
+      exchangeRate: p.exchange_rate,
       reimbursement: p.reimbursement_status,
       attendees: p.expected_attendees,
       fundingSource: p.funding_sources?.name ?? p.funding_source,
+      fundingSourceId: p.funding_source_id,
+      fundingNote: p.funding_source,
       period: p.budget_period,
       conferenceId: p.conference_editions.conferences.id,
       year: p.conference_editions.year,
@@ -260,7 +265,7 @@ export async function listOutcomeReports() {
   const rows = await query((s) =>
     s
       .from("outcome_reports")
-      .select(`id, overall_assessment, attend_again, created_at, centers(code), ${EDITION_JOIN}`)
+      .select(`id, overall_assessment, attend_again, created_at, submitted_by, centers(code), ${EDITION_JOIN}`)
       .is("conference_editions.deleted_at", null)
       .order("created_at", { ascending: false }),
   );
@@ -269,6 +274,7 @@ export async function listOutcomeReports() {
     center: o.centers?.code ?? null,
     assessment: o.overall_assessment,
     attendAgain: o.attend_again,
+    submittedBy: o.submitted_by,
     conferenceId: o.conference_editions.conferences.id,
     edition: editionName(o.conference_editions.conferences, o.conference_editions.year),
   }));
@@ -498,7 +504,14 @@ export async function getDashboardCounts() {
         .eq("information_status", "needs_verification"),
     ),
     count(supabase.from("intake_submissions").select("id", { count: "exact", head: true }).eq("status", "pending")),
-    count(supabase.from("deadlines").select("id", { count: "exact", head: true }).gte("due_date", todayIso())),
+    count(
+      supabase
+        .from("deadlines")
+        .select("id", { count: "exact", head: true })
+        .gte("due_date", todayIso())
+        .is("completed_at", null)
+        .neq("verification_status", "rejected"),
+    ),
   ]);
   return { conferences, needsVerification, pendingSubmissions, upcomingDeadlines };
 }
@@ -779,14 +792,17 @@ export const listFundingSources = cache(() =>
 );
 
 /** Calendar entries: deadlines and conference dates (FR-29). */
-export async function listCalendarEntries() {
+export async function listCalendarEntries(personId: string) {
   const [deadlines, editions, mine] = await Promise.all([
     query((s) =>
       s
         .from("deadlines")
-        .select(`id, edition_id, due_date, completed_at, deadline_types(label), centers(code), ${EDITION_JOIN}`)
+        .select(
+          "id, edition_id, due_date, completed_at, deadline_types(label), centers(code), conference_editions!inner(year, deleted_at, conferences!inner(id, name, acronym, deleted_at, conference_center_interests(centers(code))))",
+        )
         .neq("verification_status", "rejected")
-        .is("conference_editions.deleted_at", null),
+        .is("conference_editions.deleted_at", null)
+        .is("conference_editions.conferences.deleted_at", null),
     ),
     query((s) =>
       s
@@ -796,7 +812,7 @@ export async function listCalendarEntries() {
         .is("conferences.deleted_at", null)
         .not("start_date", "is", null),
     ),
-    query((s) => s.from("participation_requests").select("edition_id, person_id, status")),
+    query((s) => s.from("participation_requests").select("edition_id, person_id, status").eq("person_id", personId)),
   ]);
   return { deadlines, editions, participation: mine };
 }

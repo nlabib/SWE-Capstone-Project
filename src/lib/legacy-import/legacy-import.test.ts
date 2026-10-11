@@ -221,3 +221,25 @@ test("a planning status with no center on its row makes no planning records", ()
   assert.equal(plan.summary.planningRecordsCreated, 0);
   assert.ok(plan.rows[1].issues.some((i) => /no center/.test(i.message)));
 });
+
+test("Excel date-times in the afternoon keep their own day", async () => {
+  const { excelSerialToIso } = await import("./read-table.ts");
+  assert.equal(excelSerialToIso(45000), "2023-03-15");
+  assert.equal(excelSerialToIso(45000.75), "2023-03-15");
+  assert.equal(parseDate("45000.75"), "2023-03-15");
+});
+
+test("a deadline with no year lands before the conference, not after it", () => {
+  const head = ["Conference", "Dates", "Registration Deadline"];
+  const plan = planImport([head, ["Expo", "March 3-5, 2027", "Dec 1"]], seedSnapshot(), { source: "t.csv", newId: counter(), today: TODAY });
+  const dues = plan.ops.flatMap((o) => (o.kind === "insert" && o.table === "deadlines" ? [o.row.due_date] : []));
+  assert.deepEqual(dues, ["2026-12-01"]);
+});
+
+test("roles that can't plan budgets get a warning instead of a failing planning insert", () => {
+  const head = ["Conference", "Center", "Year", "Attended"];
+  const plan = planImport([head, ["Expo", "CAC", "2026", "Yes"]], seedSnapshot(), { source: "t.csv", newId: counter(), today: TODAY, canPlan: false });
+  assert.equal(plan.summary.planningRecordsCreated, 0);
+  assert.ok(!plan.ops.some((o) => o.table === "planning_records"));
+  assert.ok(plan.rows[0].issues.some((i) => /can't record planning/.test(i.message)));
+});
