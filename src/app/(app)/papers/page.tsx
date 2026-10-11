@@ -113,7 +113,7 @@ export default async function PapersPage({ searchParams }: PageProps<"/papers">)
               {canAdd ? "Add a paper above when you plan a submission." : "Papers appear here once members add them."}
             </EmptyState>
           ) : (
-            <Table head={["Paper", "Conference", "Centers", "Milestones", "Status"]} minWidth={900}>
+            <Table head={["Paper", "Conference", "Centers", "Milestones", "Status"]} minWidth={900} stack>
               {papers.map((p) => {
                 const mayEdit = canManage || p.editorIds.includes(user.id);
                 return (

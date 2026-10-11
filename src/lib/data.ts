@@ -191,14 +191,15 @@ const EDITION_JOIN = "conference_editions!inner(year, deleted_at, conferences!in
 // Deadlines, planning, outcomes
 // ---------------------------------------------------------------------------
 
-export async function listDeadlines({ upcomingOnly = false } = {}) {
+// includeOverdue keeps past deadlines nobody marked done in an upcoming list.
+export async function listDeadlines({ upcomingOnly = false, includeOverdue = false } = {}) {
   const rows = await query((s) => {
     let q = s
       .from("deadlines")
       .select(`id, due_date, verification_status, completed_at, deadline_types(label), centers(code), done_by:profiles!deadlines_completed_by_fkey(full_name, email), ${EDITION_JOIN}`)
       .is("conference_editions.deleted_at", null)
       .order("due_date");
-    if (upcomingOnly) q = q.gte("due_date", todayIso());
+    if (upcomingOnly) q = includeOverdue ? q.or(`due_date.gte.${todayIso()},completed_at.is.null`) : q.gte("due_date", todayIso());
     return q;
   });
   return rows.map((d) => ({

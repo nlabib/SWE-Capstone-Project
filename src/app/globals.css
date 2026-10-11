@@ -34,3 +34,58 @@ body {
     scroll-behavior: smooth;
   }
 }
+
+/* <Table stack>: below the sm breakpoint each row becomes a small card with
+   the column name above every cell (labels come from the Table component). */
+@media (max-width: 639.98px) {
+  .table-stack {
+    overflow: visible;
+  }
+  .table-stack table {
+    min-width: 0 !important;
+  }
+  .table-stack thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table-stack table,
+  .table-stack tbody,
+  .table-stack td {
+    display: block;
+  }
+  /* Title cell across the top, the other cells two to a line under it. */
+  .table-stack tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+  .table-stack td:first-child {
+    grid-column: 1 / -1;
+  }
+  .table-stack tbody {
+    border-top: 1px solid var(--color-line);
+  }
+  .table-stack tr {
+    padding: 0.75rem 1.25rem;
+  }
+  .table-stack td {
+    min-width: 0;
+    padding: 0.25rem 0;
+    white-space: normal;
+  }
+  .table-stack td:empty {
+    display: none;
+  }
+  .table-stack td::before {
+    display: block;
+    margin-bottom: 0.125rem;
+    font-size: 0.6875rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--color-muted);
+  }
+}

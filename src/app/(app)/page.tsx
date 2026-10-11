@@ -155,7 +155,7 @@ export default async function DashboardPage() {
                 : "No editions need research or verification right now."}
             </EmptyState>
           ) : (
-            <Table head={["Edition", "Center", "Status", "Next step"]}>
+            <Table head={["Edition", "Center", "Status", "Next step"]} stack>
               {attention.slice(0, 8).map((item) => (
                 <tr key={item.id}>
                   <Td>
