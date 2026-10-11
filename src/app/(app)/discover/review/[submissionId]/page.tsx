@@ -79,12 +79,25 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
           {pending && typeof problem === "string" && suggestions.length === 0 && (
             <Notice tone="warn">The page couldn&apos;t be read: {problem.slice(0, 300)}</Notice>
           )}
+          {pending && meta.ai?.status === "failed" && (
+            <Notice tone="warn">
+              AI-assisted extraction didn&apos;t run on this check: {meta.ai.message} Only the rule-based results are shown; check
+              the page again to retry.
+            </Notice>
+          )}
 
           {pending && suggestions.length === 0 && source && submission.conference_id ? (
             <Card title={title}>
-              <EmptyState icon="checkCircle" title="Nothing new on the page">
-                Everything the page lists already matches the catalog. Mark it checked to confirm the source and close this submission.
-              </EmptyState>
+              {meta.ai?.status === "failed" ? (
+                <EmptyState icon="alert" title="The rules found nothing new">
+                  AI-assisted extraction didn&apos;t run, so fields the rules can&apos;t read weren&apos;t checked. Check the page
+                  again, or mark it checked if you&apos;ve confirmed the page yourself.
+                </EmptyState>
+              ) : (
+                <EmptyState icon="checkCircle" title="Nothing new on the page">
+                  Everything the page lists already matches the catalog. Mark it checked to confirm the source and close this submission.
+                </EmptyState>
+              )}
               <ActionForm
                 action={closeSubmissionUnchanged.bind(null, submission.id)}
                 submitLabel="Mark checked, nothing to change"
@@ -126,7 +139,6 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
                     read. They aren&apos;t ticked: check each one against the quoted passage and the page before approving.
                   </Notice>
                 )}
-                {meta.ai?.status === "failed" && <Notice tone="warn">AI-assisted extraction didn&apos;t run: {meta.ai.message}</Notice>}
                 {GROUPS.map((group) => {
                   const rows = suggestions.filter((s) => s.target_table === group.table);
                   if (rows.length === 0) return null;

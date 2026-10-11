@@ -124,11 +124,14 @@ export async function pullCandidates(
   const aiKeys = new Set(aiFound.map((c) => `${c.target}.${c.field}`));
   const candidates = [...extraction.candidates, ...aiFound];
 
-  conferenceId ??= await matchConference(supabase, page.url, candidates, submission.conference_name);
+  // Which conference and edition the page is about comes from the rules
+  // only: an unreviewed AI value must not pick the records a reviewer then
+  // updates.
+  conferenceId ??= await matchConference(supabase, page.url, extraction.candidates, submission.conference_name);
   const conference = conferenceId
     ? must(await supabase.from("conferences").select("*").eq("id", conferenceId).maybeSingle())
     : null;
-  const year = candidates.find((c) => c.target === "conference_editions" && c.field === "year")?.value;
+  const year = extraction.candidates.find((c) => c.target === "conference_editions" && c.field === "year")?.value;
   const edition =
     conference && typeof year === "number"
       ? must(

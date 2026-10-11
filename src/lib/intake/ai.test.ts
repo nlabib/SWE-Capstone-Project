@@ -43,6 +43,8 @@ test("only fields the rules missed are asked for, never the page address", () =>
   assert.ok(keys.includes("conference_editions.city"));
   assert.ok(keys.includes("deadlines.full_paper_submission"));
   assert.ok(!keys.includes("conference_editions.edition_url"));
+  // The year picks the edition, so it never comes from the AI.
+  assert.ok(!missingFields([], TYPES).some((f) => f.field === "year"));
   // The rules found the name and edition label in the title.
   assert.ok(!keys.includes("conferences.name"));
   assert.ok(!keys.includes("conference_editions.edition_label"));

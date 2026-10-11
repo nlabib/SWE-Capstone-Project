@@ -69,8 +69,9 @@ export function missingFields(found: Candidate[], deadlineTypes: { code: string;
   const all: AiField[] = [
     ...Object.entries(CONFERENCE_FIELDS).map(([field, d]) => ({ target: "conferences" as const, field, label: d.label })),
     ...Object.entries(EDITION_FIELDS)
-      // The page address is always known; nothing to read.
-      .filter(([field]) => field !== "edition_url")
+      // The page address is always known. The year picks which edition is
+      // updated, so it comes from the rules or the reviewer, never the AI.
+      .filter(([field]) => field !== "edition_url" && field !== "year")
       .map(([field, d]) => ({ target: "conference_editions" as const, field, label: d.label })),
     ...deadlineTypes.map((t) => ({ target: "deadlines" as const, field: t.code, label: t.label })),
   ];
