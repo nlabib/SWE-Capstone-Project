@@ -1,7 +1,13 @@
+import nodemailer, { type SendMailOptions } from "nodemailer";
+
 // Outbound email behind a small interface, so the provider can change once
-// the sponsor decides on institutional email (SDS Appendix E). Resend is the
-// default. Without RESEND_API_KEY every send is skipped, not failed, the same
-// way AI extraction waits for its API key.
+// the sponsor decides on institutional email (SDS Appendix E). Two ways to
+// send, no extra service required for the first:
+//   1. SMTP through a mailbox you already have (KSU Outlook / Office 365,
+//      Gmail with an app password): SMTP_HOST, SMTP_USER, SMTP_PASS.
+//   2. Resend's API: RESEND_API_KEY.
+// SMTP wins when both are set. With neither, every send is skipped, not
+// failed, the same way AI extraction waits for its API key.
 
 export interface EmailAttachment {
   filename: string;
@@ -69,17 +75,111 @@ export class ResendSender implements EmailSender {
   }
 }
 
-/** Used when no provider key is set: nothing leaves the app. */
+export interface SmtpSettings {
+  host: string;
+  port: number;
+  /** TLS from the first byte (port 465). Otherwise STARTTLS is required. */
+  secure: boolean;
+  user: string;
+  pass: string;
+}
+
+/** The part of a nodemailer transport this module uses, so tests can fake it. */
+export interface MailTransport {
+  sendMail(mail: SendMailOptions): Promise<{ messageId?: string }>;
+}
+
+export class SmtpSender implements EmailSender {
+  readonly provider = "smtp";
+  readonly configured = true;
+  private readonly transport: MailTransport;
+
+  constructor(
+    settings: SmtpSettings,
+    private readonly from: string,
+    transport?: MailTransport,
+  ) {
+    this.transport =
+      transport ??
+      nodemailer.createTransport({
+        host: settings.host,
+        port: settings.port,
+        secure: settings.secure,
+        // Never send the password over an unencrypted connection.
+        requireTLS: !settings.secure,
+        auth: { user: settings.user, pass: settings.pass },
+        connectionTimeout: 15_000,
+        greetingTimeout: 15_000,
+        socketTimeout: 30_000,
+      });
+  }
+
+  async send(message: EmailMessage): Promise<SendResult> {
+    try {
+      const info = await this.transport.sendMail({
+        from: this.from,
+        to: message.to,
+        subject: message.subject,
+        html: message.html,
+        text: message.text,
+        attachments: message.attachments?.map((a) => ({
+          filename: a.filename,
+          content: a.content,
+          contentType: a.contentType,
+        })),
+      });
+      return { status: "sent", id: info.messageId ?? null };
+    } catch (err) {
+      return { status: "failed", error: err instanceof Error ? err.message : String(err) };
+    }
+  }
+}
+
+export const EMAIL_NOT_SET_UP =
+  "Email isn't set up. Add SMTP_HOST, SMTP_USER and SMTP_PASS (your own mailbox), or RESEND_API_KEY.";
+
+/** Used when no provider is configured: nothing leaves the app. */
 export class DisabledSender implements EmailSender {
   readonly provider = "none";
   readonly configured = false;
   async send(): Promise<SendResult> {
-    return { status: "skipped", reason: "Email needs an API key (RESEND_API_KEY)." };
+    return { status: "skipped", reason: EMAIL_NOT_SET_UP };
   }
 }
 
-export function getEmailSender(env: Record<string, string | undefined> = process.env): EmailSender {
+type Env = Record<string, string | undefined>;
+
+/** SMTP settings from the environment, or null when they're incomplete. */
+export function smtpSettings(env: Env = process.env): SmtpSettings | null {
+  const host = env.SMTP_HOST?.trim();
+  const user = env.SMTP_USER?.trim();
+  const pass = env.SMTP_PASS;
+  if (!host || !user || !pass) return null;
+  const port = Number(env.SMTP_PORT?.trim() || 587);
+  const secureFlag = env.SMTP_SECURE?.trim().toLowerCase();
+  const secure = secureFlag ? secureFlag === "true" || secureFlag === "1" : port === 465;
+  return { host, port: Number.isInteger(port) && port > 0 ? port : 587, secure, user, pass };
+}
+
+/** Which provider would send, for the Admin status cards. Never exposes values. */
+export function emailProvider(env: Env = process.env): "smtp" | "resend" | null {
+  if (smtpSettings(env)) return "smtp";
+  if (env.RESEND_API_KEY?.trim()) return "resend";
+  return null;
+}
+
+/** The From line: EMAIL_FROM, else the SMTP mailbox itself, else Resend's test sender. */
+export function emailFrom(env: Env = process.env): string {
+  const from = env.EMAIL_FROM?.trim();
+  if (from) return from;
+  const smtp = smtpSettings(env);
+  return smtp ? `CCSE CIPP <${smtp.user}>` : DEFAULT_FROM;
+}
+
+export function getEmailSender(env: Env = process.env): EmailSender {
+  const smtp = smtpSettings(env);
+  if (smtp) return new SmtpSender(smtp, emailFrom(env));
   const key = env.RESEND_API_KEY?.trim();
-  if (!key) return new DisabledSender();
-  return new ResendSender(key, env.EMAIL_FROM?.trim() || DEFAULT_FROM);
+  if (key) return new ResendSender(key, emailFrom(env));
+  return new DisabledSender();
 }

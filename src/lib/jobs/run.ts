@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { emailFrom, emailProvider } from "@/lib/email/sender";
 import type { Json } from "@/lib/supabase/database.types";
 import type { Db } from "./alerts";
 
@@ -15,8 +16,9 @@ export function jobSettings(env: Record<string, string | undefined> = process.en
   return {
     cronSecret: !!env.CRON_SECRET?.trim(),
     serviceKey: !!env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
-    email: !!env.RESEND_API_KEY?.trim(),
-    emailFrom: env.EMAIL_FROM?.trim() || null,
+    email: !!emailProvider(env),
+    emailProvider: emailProvider(env),
+    emailFrom: emailProvider(env) ? emailFrom(env) : null,
     chat: !!env.ALERTS_WEBHOOK_URL?.trim(),
   };
 }

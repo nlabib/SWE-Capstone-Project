@@ -10,7 +10,7 @@ import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLES } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/session";
 import { listAlertConfigurations, listCenters, listDeadlineTypes, listEvaluationCriteria, listPlanningStatuses, listThemes } from "@/lib/data";
 import { INFORMATION_STATUS_LABELS } from "@/lib/domain";
-import { DEFAULT_FROM } from "@/lib/email/sender";
+import { aiConfigured } from "@/lib/intake/ai";
 import { jobSettings } from "@/lib/jobs/run";
 import { checkSupabase } from "@/lib/supabase/health";
 import { countPendingUsers } from "@/lib/admin/queries";
@@ -124,14 +124,22 @@ export default async function AdminPage() {
               title={`Database ${supabase.ok ? "connected" : "not connected"}`}
               detail={supabase.detail}
             />
-            <StatusItem ok={false} title="AI-assisted extraction off" detail="Needs an AI provider API key." />
+            <StatusItem
+              ok={aiConfigured()}
+              title={aiConfigured() ? "AI-assisted extraction on" : "AI-assisted extraction off"}
+              detail={aiConfigured() ? "Fields the rules miss are suggested by AI for review." : "Needs ANTHROPIC_API_KEY."}
+            />
             <StatusItem
               ok={jobs.email}
-              title={jobs.email ? "Email sending on (Resend)" : "Email sending off: needs API key"}
+              title={
+                jobs.email
+                  ? `Email sending on (${jobs.emailProvider === "smtp" ? "your mailbox, SMTP" : "Resend"})`
+                  : "Email sending off: not set up"
+              }
               detail={
                 jobs.email
-                  ? `From ${jobs.emailFrom ?? DEFAULT_FROM}.`
-                  : "Add RESEND_API_KEY in Vercel. Alerts still show in the app; emails are skipped until then."
+                  ? `From ${jobs.emailFrom}.`
+                  : "Add SMTP_HOST, SMTP_USER and SMTP_PASS in Vercel to send from a mailbox you already have, or RESEND_API_KEY. Alerts still show in the app; emails are skipped until then."
               }
             />
             <StatusItem

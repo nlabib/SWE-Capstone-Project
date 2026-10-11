@@ -77,8 +77,9 @@ export default async function NotificationsPage() {
       <div className="space-y-4">
         {!settings.email && (
           <Notice tone="warn">
-            Email needs an API key. Add RESEND_API_KEY in Vercel to send. Until then the jobs still raise in-app
-            alerts and skip every email without failing.
+            Email isn&apos;t set up. To send from a mailbox you already have (KSU Outlook or Gmail), add SMTP_HOST,
+            SMTP_USER and SMTP_PASS in Vercel; RESEND_API_KEY also works. Until then the jobs still raise in-app alerts
+            and skip every email without failing.
           </Notice>
         )}
         {!(settings.cronSecret && settings.serviceKey) && (
@@ -92,9 +93,10 @@ export default async function NotificationsPage() {
           <ul className="grid gap-3 text-sm sm:grid-cols-3">
             <li className="rounded-lg border border-line p-3">
               <p className="flex items-center justify-between gap-2 font-medium text-ink">
-                Email {settings.email ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs API key</Badge>}
+                Email {settings.email ? <Badge tone="green">On</Badge> : <Badge tone="amber">Not set up</Badge>}
               </p>
-              <p className="mt-1 text-muted">One digest per person: deadline owners, admins, supervisors and coordinators. Set RESEND_API_KEY.</p>
+              <p className="mt-1 text-muted">One digest per person: deadline owners, admins, supervisors and coordinators.{" "}
+                {settings.email ? `Sent from ${settings.emailFrom}.` : "Set SMTP_HOST, SMTP_USER and SMTP_PASS."}</p>
             </li>
             <li className="rounded-lg border border-line p-3">
               <p className="flex items-center justify-between gap-2 font-medium text-ink">

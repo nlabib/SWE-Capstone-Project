@@ -81,11 +81,13 @@ Three Vercel Cron jobs (see `vercel.json`) call protected route handlers once a 
 - `/api/cron/site-recheck` (11:00 UTC) rechecks up to 12 official conference websites not checked in 30 days, through the same intake pipeline as Discover. New details become a pending submission in the review queue; a site that matches the catalog or can't be loaded is closed with a note. Conference pages show when the site was last checked. No email.
 - `/api/cron/director-reports` (13:00 UTC) sends every `report_subscriptions` row that is due, with the CSV attached, then schedules the next one from its frequency (weekly by default; the cadence is still a sponsor decision). Each report opens with headline sponsor metrics for its center and the current year (papers accepted, expenditure, cost per accepted paper, participation, joint activity), and attaches a metrics CSV when CSVs are on.
 
-Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (Resend by default). Set these in Vercel (see `.env.example`):
+Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (SMTP through your own mailbox, or Resend). Set these in Vercel (see `.env.example`):
 
 - `CRON_SECRET`: Vercel Cron sends it as a bearer token. Without it the routes refuse every request.
 - `SUPABASE_SERVICE_ROLE_KEY`: the jobs read and write past RLS. Server-only.
-- `RESEND_API_KEY` and `EMAIL_FROM`: without a key, alerts still appear in the app and every email is skipped, not failed. Admin shows "needs API key".
+- Email, either way (SMTP wins if both are set). Without either, alerts still appear in the app and every email is skipped, not failed; Admin shows "not set up".
+  - Your own mailbox, no extra service: `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`. Gmail is `smtp.gmail.com` port 587 with an [app password](https://myaccount.google.com/apppasswords) (needs 2-step verification), up to about 500 emails a day. A KSU Outlook / Office 365 mailbox uses `smtp.office365.com` port 587, but Microsoft has been retiring password sign-in for SMTP, so check with KSU IT that the account allows it. Any other mail server that accepts SMTP sign-in works the same way. Mail is sent from `SMTP_USER` unless `EMAIL_FROM` says otherwise.
+  - Or Resend: `RESEND_API_KEY` and `EMAIL_FROM`.
 - `ALERTS_WEBHOOK_URL` (optional): an https Teams Workflows or Slack incoming-webhook URL for the team-chat digest (`src/lib/messaging/chat.ts`). Text messages wait on the sponsor's choice of provider.
 
 ## Calendar subscriptions

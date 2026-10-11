@@ -16,5 +16,5 @@ test("cron routes stay closed when no secret is configured", () => {
 
 test("job settings report which keys are present without exposing them", () => {
   const s = jobSettings({ CRON_SECRET: "x", RESEND_API_KEY: " " });
-  assert.deepEqual(s, { cronSecret: true, serviceKey: false, email: false, emailFrom: null, chat: false });
+  assert.deepEqual(s, { cronSecret: true, serviceKey: false, email: false, emailProvider: null, emailFrom: null, chat: false });
 });
