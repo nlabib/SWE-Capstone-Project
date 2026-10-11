@@ -112,9 +112,17 @@ export async function pullSubmission(submissionId: string): Promise<FormState> {
       revalidatePath(`/discover/review/${submissionId}`);
       const matched = r.matched ? ` It matches ${r.matched} in the catalog.` : "";
       const same = r.unchanged ? ` ${r.unchanged} already match the catalog.` : "";
+      const ai =
+        r.ai.status === "used"
+          ? r.ai.found
+            ? ` ${r.ai.found} of them are AI suggestions; check each against the page.`
+            : ""
+          : r.ai.status === "failed"
+            ? ` AI-assisted extraction didn't run: ${r.ai.message}`
+            : "";
       return r.found
-        ? ok(`Found ${r.found} candidate value${r.found === 1 ? "" : "s"} on ${r.host}.${same}${matched}`)
-        : ok(`Checked ${r.host} but found nothing new to review.${same}${matched}`);
+        ? ok(`Found ${r.found} candidate value${r.found === 1 ? "" : "s"} on ${r.host}.${ai}${same}${matched}`)
+        : ok(`Checked ${r.host} but found nothing new to review.${same}${matched}${r.ai.status === "failed" ? ai : ""}`);
     } catch (err) {
       if (err instanceof IntakeProblem) return fail(err.message);
       throw err;

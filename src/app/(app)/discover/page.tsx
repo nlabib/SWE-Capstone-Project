@@ -9,6 +9,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
 import { queueSearchResult, rejectSubmission, submitConferenceUrl, submitRecommendation } from "@/lib/actions/intake";
 import { can } from "@/lib/auth/roles";
+import { aiConfigured } from "@/lib/intake/ai";
 import { requireUser } from "@/lib/auth/session";
 import { getDiscoveryContext, listCenters, listPendingSubmissions, listThemes } from "@/lib/data";
 import {
@@ -58,6 +59,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
   const canReview = can(user.role, "extraction:review");
   const criteria = criteriaFromParams(await searchParams);
   const searchConfigured = getSearchProvider().configured;
+  const aiOn = aiConfigured();
   const [submissions, themes, centers, search] = await Promise.all([
     listPendingSubmissions(),
     listThemes(),
@@ -313,22 +315,18 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
         )}
       </Card>
 
-      <section aria-labelledby="coming-soon" className="mt-6">
-        <h2 id="coming-soon" className="mb-3 text-sm font-semibold text-muted">
-          Coming later
-        </h2>
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="flex gap-3 rounded-xl border border-dashed border-zinc-300 p-4">
-            <Icon name="sparkles" className="mt-0.5 h-5 w-5 text-zinc-400" />
-            <div className="text-sm">
-              <p className="flex flex-wrap items-center gap-2 font-medium text-ink">
-                AI-assisted extraction <Badge tone="amber">Needs API key</Badge>
-              </p>
-              <p className="mt-1 text-muted">
-                Pages without event data are read with simple rules today. AI could read the rest of the page; its
-                suggestions would go through the same review and never change verified records on their own.
-              </p>
-            </div>
+      <section aria-labelledby="ai-extraction" className="mt-6">
+        <div className="flex gap-3 rounded-xl border border-dashed border-zinc-300 p-4">
+          <Icon name="sparkles" className="mt-0.5 h-5 w-5 text-zinc-400" />
+          <div className="text-sm">
+            <p id="ai-extraction" className="flex flex-wrap items-center gap-2 font-medium text-ink">
+              AI-assisted extraction {aiOn ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs API key</Badge>}
+            </p>
+            <p className="mt-1 text-muted">
+              {aiOn
+                ? "When you pull a page, AI reads the fields the rules couldn't find. Each AI value quotes the page and arrives unticked in the same review, so nothing changes the catalog until a reviewer approves it."
+                : "Pages are read with simple rules today. With an ANTHROPIC_API_KEY set, AI also reads the fields the rules miss; its values quote the page and go through the same review, never changing records on their own."}
+            </p>
           </div>
         </div>
       </section>

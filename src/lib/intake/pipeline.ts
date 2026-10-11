@@ -1,6 +1,7 @@
 import type { createClient } from "@/lib/supabase/server";
 import type { Json, TablesInsert, TablesUpdate } from "@/lib/supabase/database.types";
-import { extractConferenceInfo, type Candidate } from "./extract.ts";
+import { AI_NEEDS_KEY, aiCandidates, aiExtractorFromEnv, missingFields, type AiExtractor } from "./ai.ts";
+import { extractConferenceInfo, pageText, type Candidate } from "./extract.ts";
 import { fetchConferencePage, FetchRefused } from "./fetch.ts";
 import { fieldDef, InvalidValue, parseReviewedValue, sameValue, writeCheck } from "./review.ts";
 
@@ -43,8 +44,19 @@ async function matchConference(supabase: Supabase, url: string, candidates: Cand
   return null;
 }
 
-/** Fetch the submission's page and store what was found as pending suggestions. */
-export async function pullCandidates(supabase: Supabase, submissionId: string, fetchPage = fetchConferencePage) {
+export type AiOutcome = { status: "used"; found: number } | { status: "skipped" | "failed"; message: string };
+
+/**
+ * Fetch the submission's page and store what was found as pending
+ * suggestions. Fields the rules miss go to the AI extractor when one is
+ * configured; its answers are stored as separate, unverified suggestions.
+ */
+export async function pullCandidates(
+  supabase: Supabase,
+  submissionId: string,
+  fetchPage = fetchConferencePage,
+  ai: AiExtractor = aiExtractorFromEnv(),
+) {
   const submission = must(
     await supabase
       .from("intake_submissions")
@@ -86,12 +98,37 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
     throw err;
   }
   const extraction = extractConferenceInfo(page.html, page.url);
+  const activeTypes = must(await supabase.from("deadline_types").select("code, label").eq("is_active", true));
+  const activeCodes = new Set(activeTypes.map((t) => t.code));
 
-  conferenceId ??= await matchConference(supabase, page.url, extraction.candidates, submission.conference_name);
+  let aiOutcome: AiOutcome;
+  let aiFound: Candidate[] = [];
+  if (!ai.configured) {
+    aiOutcome = { status: "skipped", message: AI_NEEDS_KEY };
+  } else {
+    const request = {
+      url: page.url,
+      title: extraction.title,
+      text: pageText(page.html),
+      fields: missingFields(extraction.candidates, activeTypes),
+      today: new Date().toISOString().slice(0, 10),
+    };
+    const r = request.fields.length ? await ai.extract(request) : { status: "ok" as const, answers: [] };
+    if (r.status === "ok") {
+      aiFound = aiCandidates(r.answers, request);
+      aiOutcome = { status: "used", found: aiFound.length };
+    } else {
+      aiOutcome = { status: r.status, message: r.status === "skipped" ? r.reason : r.error };
+    }
+  }
+  const aiKeys = new Set(aiFound.map((c) => `${c.target}.${c.field}`));
+  const candidates = [...extraction.candidates, ...aiFound];
+
+  conferenceId ??= await matchConference(supabase, page.url, candidates, submission.conference_name);
   const conference = conferenceId
     ? must(await supabase.from("conferences").select("*").eq("id", conferenceId).maybeSingle())
     : null;
-  const year = extraction.candidates.find((c) => c.field === "year")?.value;
+  const year = candidates.find((c) => c.target === "conference_editions" && c.field === "year")?.value;
   const edition =
     conference && typeof year === "number"
       ? must(
@@ -107,11 +144,8 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
   const existingDeadlines = edition
     ? must(await supabase.from("deadlines").select("deadline_type, due_date").eq("edition_id", edition.id).is("center_id", null))
     : [];
-  const activeTypes = new Set(
-    must(await supabase.from("deadline_types").select("code").eq("is_active", true)).map((t) => t.code),
-  );
 
-  const evidence = Object.fromEntries(extraction.candidates.map((c) => [`${c.target}.${c.field}`, c.evidence]));
+  const evidence = Object.fromEntries(candidates.map((c) => [`${c.target}.${c.field}`, c.evidence]));
   const source = must(
     await supabase
       .from("source_evidence")
@@ -132,6 +166,7 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
           truncated: page.truncated,
           json_ld_types: extraction.jsonLdTypes,
           evidence,
+          ai: aiOutcome.status === "skipped" ? null : { provider: ai.provider, ...aiOutcome },
         },
       })
       .select("id")
@@ -149,8 +184,8 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
 
   let unchanged = 0;
   const rows: TablesInsert<"extraction_suggestions">[] = [];
-  for (const c of extraction.candidates) {
-    if (c.target === "deadlines" && !activeTypes.has(c.field)) continue;
+  for (const c of candidates) {
+    if (c.target === "deadlines" && !activeCodes.has(c.field)) continue;
     const current =
       c.target === "conferences"
         ? (conference as Record<string, unknown> | null)?.[c.field]
@@ -169,7 +204,7 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
       field_name: c.field,
       current_value: (current ?? null) as Json,
       proposed_value: c.value,
-      method: "structured",
+      method: aiKeys.has(`${c.target}.${c.field}`) ? "ai" : "structured",
       confidence: c.confidence,
       source_evidence_id: source.id,
     });
@@ -182,7 +217,7 @@ export async function pullCandidates(supabase: Supabase, submissionId: string, f
       .eq("id", submission.id),
   );
 
-  return { found: rows.length, unchanged, host: hostOf(page.url), matched: conference?.name ?? null, sourceId: source.id };
+  return { found: rows.length, unchanged, host: hostOf(page.url), matched: conference?.name ?? null, sourceId: source.id, ai: aiOutcome };
 }
 
 export type ApproveInput = {
