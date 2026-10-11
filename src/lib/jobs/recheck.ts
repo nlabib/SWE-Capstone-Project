@@ -1,4 +1,5 @@
 import { fetchConferencePage } from "@/lib/intake/fetch";
+import { DisabledAi } from "@/lib/intake/ai";
 import { pullCandidates } from "@/lib/intake/pipeline";
 import type { Db } from "./alerts";
 import { fetchAll } from "./paged";
@@ -116,7 +117,9 @@ export async function runSiteRecheck(
     if (error || !sub) throw new Error(error?.message ?? "Couldn't record the recheck.");
     summary.checked++;
     try {
-      const result = await pullCandidates(db, sub.id, fetchPage);
+      // Rules only: the daily sweep covers the whole catalog, so it doesn't
+      // spend AI calls. A reviewer's "Pull again" uses AI when configured.
+      const result = await pullCandidates(db, sub.id, fetchPage, new DisabledAi());
       if (result.found > 0) {
         summary.withChanges++;
       } else {

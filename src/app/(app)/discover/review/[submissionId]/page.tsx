@@ -50,7 +50,13 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
   const { submission, suggestions, source } = data;
   const typeLabels = new Map(deadlineTypes.map((t) => [t.code, t.label]));
   const evidence = ((source?.metadata as { evidence?: Record<string, string> } | null)?.evidence ?? {}) as Record<string, string>;
-  const meta = (source?.metadata ?? {}) as { redirects?: string[]; truncated?: boolean; json_ld_types?: string[] };
+  const meta = (source?.metadata ?? {}) as {
+    redirects?: string[];
+    truncated?: boolean;
+    json_ld_types?: string[];
+    ai?: { status: "used"; found: number } | { status: "failed"; message: string } | null;
+  };
+  const aiCount = suggestions.filter((s) => s.method === "ai").length;
   const conference = submission.conferences;
   const edition = submission.conference_editions;
   const pending = submission.status === "pending";
@@ -73,12 +79,25 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
           {pending && typeof problem === "string" && suggestions.length === 0 && (
             <Notice tone="warn">The page couldn&apos;t be read: {problem.slice(0, 300)}</Notice>
           )}
+          {pending && meta.ai?.status === "failed" && (
+            <Notice tone="warn">
+              AI-assisted extraction didn&apos;t run on this check: {meta.ai.message} Only the rule-based results are shown; check
+              the page again to retry.
+            </Notice>
+          )}
 
           {pending && suggestions.length === 0 && source && submission.conference_id ? (
             <Card title={title}>
-              <EmptyState icon="checkCircle" title="Nothing new on the page">
-                Everything the page lists already matches the catalog. Mark it checked to confirm the source and close this submission.
-              </EmptyState>
+              {meta.ai?.status === "failed" ? (
+                <EmptyState icon="alert" title="The rules found nothing new">
+                  AI-assisted extraction didn&apos;t run, so fields the rules can&apos;t read weren&apos;t checked. Check the page
+                  again, or mark it checked if you&apos;ve confirmed the page yourself.
+                </EmptyState>
+              ) : (
+                <EmptyState icon="checkCircle" title="Nothing new on the page">
+                  Everything the page lists already matches the catalog. Mark it checked to confirm the source and close this submission.
+                </EmptyState>
+              )}
               <ActionForm
                 action={closeSubmissionUnchanged.bind(null, submission.id)}
                 submitLabel="Mark checked, nothing to change"
@@ -114,6 +133,12 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
                     <>Not in the catalog yet. Approving adds the conference and this edition.</>
                   )}
                 </Notice>
+                {aiCount > 0 && (
+                  <Notice tone="warn">
+                    {aiCount} value{aiCount === 1 ? " was" : "s were"} suggested by AI from the page text the rules couldn&apos;t
+                    read. They aren&apos;t ticked: check each one against the quoted passage and the page before approving.
+                  </Notice>
+                )}
                 {GROUPS.map((group) => {
                   const rows = suggestions.filter((s) => s.target_table === group.table);
                   if (rows.length === 0) return null;
@@ -133,12 +158,13 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
                                     type="checkbox"
                                     name="accept"
                                     value={s.id}
-                                    defaultChecked={acceptByDefault(s.current_value, s.proposed_value)}
+                                    defaultChecked={s.method !== "ai" && acceptByDefault(s.current_value, s.proposed_value)}
                                     className="mt-0.5 h-4 w-4 shrink-0 rounded border-zinc-300 accent-ink"
                                   />
                                   <span>
                                     {def.label}
                                     <span className="mt-1 flex flex-wrap gap-1">
+                                      {s.method === "ai" && <Badge tone="purple">AI suggestion</Badge>}
                                       {replaces && <Badge tone="amber">Replaces recorded value</Badge>}
                                       <Badge tone={Number(s.confidence) >= 0.8 ? "green" : Number(s.confidence) >= 0.5 ? "blue" : "gray"}>
                                         {Math.round(Number(s.confidence ?? 0) * 100)}% sure
@@ -244,6 +270,7 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
                   <dd>
                     Structured rules
                     {meta.json_ld_types?.some((t) => /Event$/.test(t)) ? " (the page publishes event data)" : " (page title and text)"}
+                    {meta.ai?.status === "used" && meta.ai.found > 0 && `, plus AI for ${meta.ai.found} field${meta.ai.found === 1 ? "" : "s"} the rules missed`}
                   </dd>
                 </div>
                 {meta.redirects && meta.redirects.length > 0 && (
