@@ -22,13 +22,14 @@ begin
   if auth.uid() is null then
     return new;
   end if;
-  if private.can_approve() then
-    if auth.uid() = old.person_id and not private.is_admin()
-       and new.status is distinct from old.status
-       and new.status in ('recommended', 'approved', 'declined', 'attended') then
-      raise exception 'Another coordinator has to decide your own request' using errcode = '42501';
-    end if;
+  -- Approvers decide other people's requests. Their own request follows the
+  -- same rules as anyone's (admins excepted).
+  if private.can_approve() and (auth.uid() <> old.person_id or private.is_admin()) then
     return new;
+  end if;
+  if private.can_approve() and new.status is distinct from old.status
+     and new.status in ('recommended', 'approved', 'declined', 'attended') then
+    raise exception 'Another coordinator has to decide your own request' using errcode = '42501';
   end if;
   if new.person_id is distinct from old.person_id
      or new.decided_by is distinct from old.decided_by

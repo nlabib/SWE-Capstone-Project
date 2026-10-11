@@ -85,6 +85,12 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   // "Edit" on a row opens the form with that record's saved values, so
   // recording actuals later doesn't blank the estimate.
   const editing = canEdit ? records.find((r) => r.id === param(params.edit)) : undefined;
+  // A retired status stays selectable for the record that still uses it, so
+  // saving an edit doesn't quietly switch it to the first active status.
+  const statusOptions = statuses.map((s) => ({ value: s.code, label: s.label }));
+  if (editing?.statusCode && !statuses.some((s) => s.code === editing.statusCode)) {
+    statusOptions.push({ value: editing.statusCode, label: editing.status });
+  }
   const summary = budgetSummary(records);
   const budgetTotal = records
     .filter((r) => r.statusCode !== "not_attending")
@@ -279,7 +285,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                       name="status_code"
                       required
                       defaultValue={editing?.statusCode}
-                      options={statuses.map((s) => ({ value: s.code, label: s.label }))}
+                      options={statusOptions}
                     />
                   </Field>
                   <Field label="Expected attendees">
