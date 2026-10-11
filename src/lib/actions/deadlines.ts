@@ -29,3 +29,17 @@ export async function addDeadline(_: FormState, form: FormData): Promise<FormSta
     return ok("Deadline added.");
   });
 }
+
+/** Mark a deadline done, or not done (FR-31). Done deadlines get no more reminders or escalations. */
+export async function setDeadlineDone(id: string, done: boolean): Promise<void> {
+  const user = await requirePermission("deadlines:edit");
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("deadlines")
+    .update(done ? { completed_at: new Date().toISOString(), completed_by: user.id } : { completed_at: null, completed_by: null })
+    .eq("id", id)
+    .select("id");
+  if (error) throw new Error(dbMessage(error));
+  if (!data.length) throw new Error("That deadline is gone or you can't change it.");
+  revalidatePath("/", "layout");
+}

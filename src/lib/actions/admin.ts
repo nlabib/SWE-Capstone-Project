@@ -227,8 +227,10 @@ export async function updateCriterion(_: FormState, form: FormData): Promise<For
 function alertFields(form: FormData) {
   const name = text(form, "name");
   if (!name) throw new FormError("Enter a name for this alert.");
-  const kind = text(form, "kind") === "new_conference" ? "new_conference" : "deadline";
-  const days = kind === "deadline" ? parseReminderDays(String(form.get("reminder_days") ?? "")) : [];
+  const raw = text(form, "kind");
+  const kind = raw === "new_conference" || raw === "escalation" ? raw : "deadline";
+  const timed = kind !== "new_conference";
+  const days = timed ? parseReminderDays(String(form.get("reminder_days") ?? "")) : [];
   if (!days) throw new FormError("List the reminder days as whole numbers from 1 to 365, e.g. 90, 60, 30, 14, 7.");
   return {
     name,
@@ -236,7 +238,7 @@ function alertFields(form: FormData) {
     reminder_days: days,
     center_id: text(form, "center_id"),
     theme_id: kind === "new_conference" ? text(form, "theme_id") : null,
-    deadline_type: kind === "deadline" ? text(form, "deadline_type") : null,
+    deadline_type: timed ? text(form, "deadline_type") : null,
     is_enabled: form.get("is_enabled") === "on",
   };
 }

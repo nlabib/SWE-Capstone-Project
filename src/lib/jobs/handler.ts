@@ -1,5 +1,6 @@
 import "server-only";
 import { getEmailSender } from "@/lib/email/sender";
+import { getChatSender } from "@/lib/messaging/chat";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runAlerts } from "./alerts";
 import { runSiteRecheck } from "./recheck";
@@ -13,7 +14,7 @@ export async function runJob(job: JobName, trigger: "cron" | "manual") {
   if (job === "site_recheck") return recordRun(db, job, trigger, () => runSiteRecheck(db));
   const sender = getEmailSender();
   return job === "deadline_alerts"
-    ? recordRun(db, job, trigger, () => runAlerts(db, sender))
+    ? recordRun(db, job, trigger, () => runAlerts(db, sender, new Date(), getChatSender()))
     : recordRun(db, job, trigger, () => runReports(db, sender));
 }
 

@@ -201,6 +201,35 @@ export type Database = {
           },
         ]
       }
+      calendar_feeds: {
+        Row: {
+          created_at: string
+          last_used_at: string | null
+          profile_id: string
+          token: string
+        }
+        Insert: {
+          created_at?: string
+          last_used_at?: string | null
+          profile_id?: string
+          token: string
+        }
+        Update: {
+          created_at?: string
+          last_used_at?: string | null
+          profile_id?: string
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "calendar_feeds_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       centers: {
         Row: {
           code: string
@@ -605,6 +634,8 @@ export type Database = {
       deadlines: {
         Row: {
           center_id: string | null
+          completed_at: string | null
+          completed_by: string | null
           created_at: string
           deadline_type: string
           due_date: string
@@ -618,6 +649,8 @@ export type Database = {
         }
         Insert: {
           center_id?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           deadline_type: string
           due_date: string
@@ -631,6 +664,8 @@ export type Database = {
         }
         Update: {
           center_id?: string | null
+          completed_at?: string | null
+          completed_by?: string | null
           created_at?: string
           deadline_type?: string
           due_date?: string
@@ -643,6 +678,13 @@ export type Database = {
           verification_status?: Database["public"]["Enums"]["verification_status"]
         }
         Relationships: [
+          {
+            foreignKeyName: "deadlines_completed_by_fkey"
+            columns: ["completed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "deadlines_center_id_fkey"
             columns: ["center_id"]
@@ -2004,7 +2046,8 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      calendar_feed: { Args: { feed_token: string }; Returns: Json }
+      queued_urls: { Args: { urls: string[] }; Returns: string[] }
     }
     Enums: {
       app_role:

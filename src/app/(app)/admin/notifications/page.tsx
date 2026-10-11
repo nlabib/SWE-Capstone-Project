@@ -32,7 +32,8 @@ function formatTime(iso: string | null) {
 function summaryText(job: string, summary: unknown): string {
   const s = (summary ?? {}) as Record<string, number | string | undefined>;
   if (job === "deadline_alerts" && s.alertsRaised != null) {
-    return `${s.alertsRaised} alerts${s.alertsRetried ? ` (+${s.alertsRetried} retried)` : ""}, ${s.emailsSent} sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed`;
+    const chat = s.chat === "sent" ? ", posted to team chat" : s.chat === "failed" ? `, team chat failed (${s.chatNote})` : "";
+    return `${s.alertsRaised} alerts${s.alertsRetried ? ` (+${s.alertsRetried} retried)` : ""}, ${s.emailsSent} sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed${chat}`;
   }
   if (job === "director_reports" && s.due != null) {
     return `${s.due} due, ${s.sent} sent, ${s.skipped} skipped, ${s.failed} failed`;
@@ -86,6 +87,32 @@ export default async function NotificationsPage() {
             Vercel before they can run. The previews below work without them.
           </Notice>
         )}
+
+        <Card title="Where alerts go" description="Every alert shows on the Deadlines page. These channels carry them further.">
+          <ul className="grid gap-3 text-sm sm:grid-cols-3">
+            <li className="rounded-lg border border-line p-3">
+              <p className="flex items-center justify-between gap-2 font-medium text-ink">
+                Email {settings.email ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs API key</Badge>}
+              </p>
+              <p className="mt-1 text-muted">One digest per person: deadline owners, admins, supervisors and coordinators. Set RESEND_API_KEY.</p>
+            </li>
+            <li className="rounded-lg border border-line p-3">
+              <p className="flex items-center justify-between gap-2 font-medium text-ink">
+                Teams or Slack {settings.chat ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs webhook URL</Badge>}
+              </p>
+              <p className="mt-1 text-muted">
+                A short post to one channel listing each run&apos;s new alerts. Set ALERTS_WEBHOOK_URL to a Teams Workflows or Slack
+                incoming webhook.
+              </p>
+            </li>
+            <li className="rounded-lg border border-line p-3">
+              <p className="flex items-center justify-between gap-2 font-medium text-ink">
+                Text messages <Badge>Not chosen</Badge>
+              </p>
+              <p className="mt-1 text-muted">Waits on the sponsor picking a provider (SCRUM-71). It would plug in the same way.</p>
+            </li>
+          </ul>
+        </Card>
 
         <Card title="Scheduled jobs">
           <ul className="divide-y divide-line">

@@ -195,7 +195,7 @@ export async function listDeadlines({ upcomingOnly = false } = {}) {
   const rows = await query((s) => {
     let q = s
       .from("deadlines")
-      .select(`id, due_date, verification_status, deadline_types(label), centers(code), ${EDITION_JOIN}`)
+      .select(`id, due_date, verification_status, completed_at, deadline_types(label), centers(code), done_by:profiles!deadlines_completed_by_fkey(full_name, email), ${EDITION_JOIN}`)
       .is("conference_editions.deleted_at", null)
       .order("due_date");
     if (upcomingOnly) q = q.gte("due_date", todayIso());
@@ -207,6 +207,8 @@ export async function listDeadlines({ upcomingOnly = false } = {}) {
     type: d.deadline_types?.label ?? "Deadline",
     center: d.centers?.code ?? null,
     verification: d.verification_status,
+    completedAt: d.completed_at,
+    completedBy: d.done_by ? personName(d.done_by) : null,
     conferenceId: d.conference_editions.conferences.id,
     edition: editionName(d.conference_editions.conferences, d.conference_editions.year),
   }));
@@ -357,6 +359,19 @@ export async function listPendingSubmissions() {
       .eq("extraction_suggestions.status", "pending")
       .order("created_at", { ascending: false }),
   );
+}
+
+/**
+ * What theme-search results are checked against: catalog websites, and which
+ * of these URLs already wait for review. queued_urls() answers that for any
+ * member, since contributors can't see other people's submissions.
+ */
+export async function getDiscoveryContext(urls: string[]) {
+  const [catalog, queued] = await Promise.all([
+    query((s) => s.from("conferences").select("id, name, acronym, official_domain").is("deleted_at", null)),
+    query((s) => s.rpc("queued_urls", { urls })),
+  ]);
+  return { catalog, queuedUrls: queued };
 }
 
 /** Pending intake submissions this user can see, for the sidebar badge. */
@@ -769,7 +784,8 @@ export async function listCalendarEntries() {
     query((s) =>
       s
         .from("deadlines")
-        .select(`id, edition_id, due_date, deadline_types(label), centers(code), ${EDITION_JOIN}`)
+        .select(`id, edition_id, due_date, completed_at, deadline_types(label), centers(code), ${EDITION_JOIN}`)
+        .neq("verification_status", "rejected")
         .is("conference_editions.deleted_at", null),
     ),
     query((s) =>
@@ -783,6 +799,12 @@ export async function listCalendarEntries() {
     query((s) => s.from("participation_requests").select("edition_id, person_id, status")),
   ]);
   return { deadlines, editions, participation: mine };
+}
+
+/** The viewer's calendar subscription link, if they made one. RLS shows only their own. */
+export async function getMyCalendarFeed() {
+  const rows = await query((s) => s.from("calendar_feeds").select("token, created_at, last_used_at").limit(1));
+  return rows[0] ?? null;
 }
 
 /** Everything the metrics dashboard needs, shaped for computeMetrics (FR-40). */
