@@ -87,3 +87,26 @@ test("an SMTP error is a failed send, not a crash", async () => {
   assert.equal(result.status, "failed");
   assert.match(result.status === "failed" ? result.error : "", /Invalid login/);
 });
+
+test("after a server or login error the rest of the run fails fast; recipient errors don't", async () => {
+  let calls = 0;
+  const failWith = (code: string) => ({
+    sendMail: async () => {
+      calls++;
+      throw Object.assign(new Error(`boom ${code}`), { code });
+    },
+  });
+  const settings = { host: "h", port: 587, secure: false, user: "u", pass: "p" };
+
+  const down = new SmtpSender(settings, "u", failWith("ETIMEDOUT"));
+  assert.equal((await down.send(message)).status, "failed");
+  const second = await down.send(message);
+  assert.equal(calls, 1);
+  assert.match(second.status === "failed" ? second.error : "", /Mail server problem: boom ETIMEDOUT/);
+
+  calls = 0;
+  const badAddress = new SmtpSender(settings, "u", failWith("EENVELOPE"));
+  await badAddress.send(message);
+  await badAddress.send(message);
+  assert.equal(calls, 2);
+});
