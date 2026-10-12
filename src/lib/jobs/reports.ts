@@ -1,6 +1,6 @@
 import { toCsv } from "@/lib/csv";
 import { REPORT_SECTIONS, formatDate, formatMoney, todayIso, type ReportFrequency } from "@/lib/domain";
-import type { EmailSender } from "@/lib/email/sender";
+import { EMAIL_NOT_SET_UP, type EmailSender } from "@/lib/email/sender";
 import { computeMetrics, metricRows, type MetricRow, type MetricsInput } from "@/lib/metrics";
 import { fetchMetricsInput } from "@/lib/metrics-input";
 import type { Db } from "./alerts";
@@ -494,7 +494,7 @@ export async function runReports(
   if (subs.length === 0) return summary;
   if (!sender.configured) {
     summary.skipped = subs.length;
-    summary.emailNote = "Email needs an API key (RESEND_API_KEY).";
+    summary.emailNote = EMAIL_NOT_SET_UP;
     return summary;
   }
 

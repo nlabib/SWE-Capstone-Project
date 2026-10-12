@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePermission } from "@/lib/auth/session";
-import { getEmailSender } from "@/lib/email/sender";
+import { EMAIL_NOT_SET_UP, getEmailSender } from "@/lib/email/sender";
 import { MissingServiceKeyError, runJob } from "@/lib/jobs/handler";
 import { runReports } from "@/lib/jobs/reports";
 import { recordRun, type JobName } from "@/lib/jobs/run";
@@ -45,7 +45,7 @@ export async function sendReportNow(subscriptionId: string): Promise<FormState> 
   const db = createAdminClient();
   if (!db) return fail(new MissingServiceKeyError().message);
   const sender = getEmailSender();
-  if (!sender.configured) return fail("Email needs an API key (RESEND_API_KEY). Nothing was sent.");
+  if (!sender.configured) return fail(`${EMAIL_NOT_SET_UP} Nothing was sent.`);
   try {
     const summary = await recordRun(db, "director_reports", "manual", () => runReports(db, sender, { onlyId: subscriptionId }));
     revalidatePath("/", "layout");
