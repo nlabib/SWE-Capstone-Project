@@ -8,8 +8,8 @@ import { CONFERENCE_FIELDS, EDITION_FIELDS, fieldDef, InvalidValue, parseReviewe
 // didn't find. Every value must come with a passage quoted from the page;
 // values whose quote isn't on the page are dropped. What's left becomes
 // low-confidence, unticked suggestions in the normal review queue, so
-// nothing reaches the catalog without a reviewer. NVIDIA's hosted models are
-// used when NVIDIA_API_KEY is set, Claude when only ANTHROPIC_API_KEY is.
+// nothing reaches the catalog without a reviewer. NVIDIA's free hosted models
+// are used when NVIDIA_API_KEY is set, Claude when only ANTHROPIC_API_KEY is.
 // Without either the step is skipped and the review page says it needs an
 // API key.
 
@@ -187,7 +187,12 @@ function readAnswers(parsed: unknown): AiAnswer[] {
 // ---------------------------------------------------------------------------
 
 export const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
-export const NVIDIA_DEFAULT_MODEL = "meta/llama-3.3-70b-instruct";
+/**
+ * Free endpoints on build.nvidia.com, tried in order: the next one is used
+ * when a model is busy, missing or not enabled for the key. Nemotron 3.5
+ * Lightning is fast with thinking off; Kimi K3 is stronger but always thinks.
+ */
+export const NVIDIA_DEFAULT_MODELS = ["nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3"];
 
 const NVIDIA_FORMAT = `
 
@@ -206,46 +211,68 @@ export function jsonFromChat(text: string): unknown {
 
 type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 
+/** One model's outcome, and whether trying the next model could help. */
+type Attempt = { result: AiResult; tryNext: boolean };
+
 export class NvidiaExtractor implements AiExtractor {
   readonly provider = "nvidia";
   readonly configured = true;
+  readonly models: string[];
 
   constructor(
     private readonly apiKey: string,
-    private readonly model = NVIDIA_DEFAULT_MODEL,
+    models: string | string[] = NVIDIA_DEFAULT_MODELS,
     private readonly fetcher: Fetch = (url, init) => fetch(url, init),
     private readonly baseUrl = NVIDIA_BASE_URL,
-  ) {}
+  ) {
+    this.models = (Array.isArray(models) ? models : models.split(",")).map((m) => m.trim()).filter(Boolean);
+    if (this.models.length === 0) this.models = NVIDIA_DEFAULT_MODELS;
+  }
 
   async extract(request: AiRequest): Promise<AiResult> {
     if (request.fields.length === 0) return { status: "ok", answers: [] };
+    let last: AiResult = { status: "failed", error: "No AI model was tried." };
+    for (const model of this.models) {
+      const { result, tryNext } = await this.attempt(model, request);
+      if (!tryNext) return result;
+      last = result;
+    }
+    return last;
+  }
+
+  private async attempt(model: string, request: AiRequest): Promise<Attempt> {
+    const failed = (error: string, tryNext = true): Attempt => ({ result: { status: "failed", error }, tryNext });
     try {
       const res = await this.fetcher(`${this.baseUrl}/chat/completions`, {
         method: "POST",
         headers: { authorization: `Bearer ${this.apiKey}`, "content-type": "application/json", accept: "application/json" },
         body: JSON.stringify({
-          model: this.model,
+          model,
           temperature: 0,
-          max_tokens: 4096,
+          // Reasoning models spend tokens thinking before they answer.
+          max_tokens: 16384,
           messages: [
             { role: "system", content: SYSTEM + NVIDIA_FORMAT },
             { role: "user", content: aiPrompt(request) },
           ],
+          // Nemotron thinks only when asked; extraction doesn't need it.
+          ...(model.startsWith("nvidia/nemotron") ? { chat_template_kwargs: { enable_thinking: false } } : {}),
         }),
         signal: AbortSignal.timeout(120_000),
       });
-      if (res.status === 401 || res.status === 403) return { status: "failed", error: "The AI API key was refused. Check NVIDIA_API_KEY." };
-      if (res.status === 404) return { status: "failed", error: `The AI model "${this.model}" wasn't found. Check AI_EXTRACTION_MODEL.` };
-      if (res.status === 429) return { status: "failed", error: "The AI service is busy. Try again in a minute." };
-      if (!res.ok) return { status: "failed", error: `The AI service returned an error (${res.status}).` };
+      if (res.status === 401) return failed("The AI API key was refused. Check NVIDIA_API_KEY.", false);
+      if (res.status === 403) return failed(`The NVIDIA key can't use "${model}" yet. Open the model on build.nvidia.com and click "Get API Key" for it.`);
+      if (res.status === 404) return failed(`The AI model "${model}" wasn't found. Check AI_EXTRACTION_MODEL.`);
+      if (res.status === 429) return failed("The AI service is busy. Try again in a minute.");
+      if (!res.ok) return failed(`The AI service returned an error (${res.status}).`);
       const body = (await res.json()) as { choices?: { finish_reason?: string; message?: { content?: string | null } }[] };
       const choice = body.choices?.[0];
-      if (choice?.finish_reason === "length") return { status: "failed", error: "The AI's answer was cut off." };
-      return { status: "ok", answers: readAnswers(jsonFromChat(choice?.message?.content ?? "")) };
+      if (choice?.finish_reason === "length") return failed("The AI's answer was cut off.");
+      return { result: { status: "ok", answers: readAnswers(jsonFromChat(choice?.message?.content ?? "")) }, tryNext: false };
     } catch (err) {
-      if (err instanceof SyntaxError) return { status: "failed", error: "The AI's answer wasn't readable." };
-      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) return { status: "failed", error: "The AI service took too long to answer." };
-      return { status: "failed", error: err instanceof Error ? err.message : String(err) };
+      if (err instanceof SyntaxError) return failed("The AI's answer wasn't readable.");
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) return failed("The AI service took too long to answer.");
+      return failed(err instanceof Error ? err.message : String(err));
     }
   }
 }

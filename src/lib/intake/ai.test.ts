@@ -11,7 +11,7 @@ import {
   DisabledAi,
   jsonFromChat,
   missingFields,
-  NVIDIA_DEFAULT_MODEL,
+  NVIDIA_DEFAULT_MODELS,
   NvidiaExtractor,
   type AiRequest,
 } from "./ai.ts";
@@ -198,27 +198,48 @@ test("the NVIDIA extractor calls the chat completions API and reads JSON from th
   assert.equal(seen.url, "https://integrate.api.nvidia.com/v1/chat/completions");
   assert.equal((seen.init?.headers as Record<string, string>).authorization, "Bearer nvapi-x");
   const sent = JSON.parse(String(seen.init?.body)) as { model: string; messages: { role: string; content: string }[] };
-  assert.equal(sent.model, NVIDIA_DEFAULT_MODEL);
+  assert.equal(sent.model, NVIDIA_DEFAULT_MODELS[0]);
+  assert.deepEqual((sent as unknown as { chat_template_kwargs: unknown }).chat_template_kwargs, { enable_thinking: false });
   assert.match(sent.messages[0].content, /one JSON object/);
   assert.match(sent.messages[1].content, /field "city": City/);
 });
 
-test("the model can be overridden", async () => {
-  const seen: { url?: string; init?: RequestInit } = {};
-  const ai = aiExtractorFromEnv({ NVIDIA_API_KEY: "nvapi-x", AI_EXTRACTION_MODEL: "nvidia/some-model" });
+test("the models can be overridden with a comma-separated list", () => {
+  const ai = aiExtractorFromEnv({ NVIDIA_API_KEY: "nvapi-x", AI_EXTRACTION_MODEL: " z-ai/glm-5.3 , moonshotai/kimi-k3 " });
   assert.ok(ai instanceof NvidiaExtractor);
-  await new NvidiaExtractor("k", "nvidia/some-model", fakeFetch(200, chat('{"fields": []}'), seen)).extract(request());
-  assert.equal((JSON.parse(String(seen.init?.body)) as { model: string }).model, "nvidia/some-model");
+  assert.deepEqual(ai.models, ["z-ai/glm-5.3", "moonshotai/kimi-k3"]);
+  assert.deepEqual((aiExtractorFromEnv({ NVIDIA_API_KEY: "nvapi-x" }) as NvidiaExtractor).models, NVIDIA_DEFAULT_MODELS);
+});
+
+test("a busy or unavailable model falls through to the next one, a bad key does not", async () => {
+  const tried: string[] = [];
+  const fetcher = (statusFor: (model: string) => number) => async (_url: string, init: RequestInit) => {
+    const { model } = JSON.parse(String(init.body)) as { model: string };
+    tried.push(model);
+    const status = statusFor(model);
+    return new Response(JSON.stringify(status === 200 ? chat('{"fields": []}') : {}), { status });
+  };
+  const ok = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher((m) => (m === "a/one" ? 429 : 200))).extract(request());
+  assert.deepEqual(ok, { status: "ok", answers: [] });
+  assert.deepEqual(tried, ["a/one", "b/two"]);
+  tried.length = 0;
+  const denied = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher(() => 401)).extract(request());
+  assert.equal(denied.status, "failed");
+  assert.deepEqual(tried, ["a/one"]);
+  tried.length = 0;
+  const allDown = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher(() => 403)).extract(request());
+  assert.match(allDown.status === "failed" ? allDown.error : "", /b\/two/);
+  assert.deepEqual(tried, ["a/one", "b/two"]);
 });
 
 test("NVIDIA errors and unreadable replies fail softly", async () => {
-  const run = (status: number, body: unknown) => new NvidiaExtractor("k", undefined, fakeFetch(status, body)).extract(request());
+  const run = (status: number, body: unknown) => new NvidiaExtractor("k", ["a/one"], fakeFetch(status, body)).extract(request());
   assert.deepEqual(await run(401, {}), { status: "failed", error: "The AI API key was refused. Check NVIDIA_API_KEY." });
   assert.equal((await run(429, {})).status, "failed");
   assert.equal((await run(500, {})).status, "failed");
   assert.deepEqual(await run(200, chat("sorry, no")), { status: "failed", error: "The AI's answer wasn't readable." });
   assert.deepEqual(await run(200, chat('{"fields": [', "length")), { status: "failed", error: "The AI's answer was cut off." });
-  const thrown = await new NvidiaExtractor("k", undefined, async () => {
+  const thrown = await new NvidiaExtractor("k", ["a/one"], async () => {
     throw new TypeError("fetch failed");
   }).extract(request());
   assert.deepEqual(thrown, { status: "failed", error: "fetch failed" });
