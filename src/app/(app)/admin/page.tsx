@@ -127,7 +127,7 @@ export default async function AdminPage() {
             <StatusItem
               ok={aiConfigured()}
               title={aiConfigured() ? "AI-assisted extraction on" : "AI-assisted extraction off"}
-              detail={aiConfigured() ? "Fields the rules miss are suggested by AI for review." : "Needs ANTHROPIC_API_KEY."}
+              detail={aiConfigured() ? "Fields the rules miss are suggested by AI for review." : "Needs NVIDIA_API_KEY."}
             />
             <StatusItem
               ok={jobs.email}
