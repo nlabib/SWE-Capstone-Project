@@ -325,7 +325,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
             <p className="mt-1 text-muted">
               {aiOn
                 ? "When you pull a page, AI reads the fields the rules couldn't find. Each AI value quotes the page and arrives unticked in the same review, so nothing changes the catalog until a reviewer approves it."
-                : "Pages are read with simple rules today. With an ANTHROPIC_API_KEY set, AI also reads the fields the rules miss; its values quote the page and go through the same review, never changing records on their own."}
+                : "Pages are read with simple rules today. With an NVIDIA_API_KEY set, AI also reads the fields the rules miss; its values quote the page and go through the same review, never changing records on their own."}
             </p>
           </div>
         </div>

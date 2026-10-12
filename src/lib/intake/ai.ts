@@ -8,8 +8,10 @@ import { CONFERENCE_FIELDS, EDITION_FIELDS, fieldDef, InvalidValue, parseReviewe
 // didn't find. Every value must come with a passage quoted from the page;
 // values whose quote isn't on the page are dropped. What's left becomes
 // low-confidence, unticked suggestions in the normal review queue, so
-// nothing reaches the catalog without a reviewer. Without ANTHROPIC_API_KEY
-// the step is skipped and the review page says it needs an API key.
+// nothing reaches the catalog without a reviewer. NVIDIA's free hosted models
+// are used when NVIDIA_API_KEY is set, Claude when only ANTHROPIC_API_KEY is.
+// Without either the step is skipped and the review page says it needs an
+// API key.
 
 /** A field the AI may fill: a catalog column, or a deadline type code. */
 export interface AiField {
@@ -47,7 +49,7 @@ export interface AiExtractor {
   extract(request: AiRequest): Promise<AiResult>;
 }
 
-export const AI_NEEDS_KEY = "AI-assisted extraction needs an API key (ANTHROPIC_API_KEY).";
+export const AI_NEEDS_KEY = "AI-assisted extraction needs an API key (NVIDIA_API_KEY).";
 
 /** AI suggestions rank below every rule-based source. */
 export const AI_CONFIDENCE = 0.3;
@@ -120,7 +122,7 @@ export function aiCandidates(answers: AiAnswer[], request: Pick<AiRequest, "text
 }
 
 // ---------------------------------------------------------------------------
-// Anthropic (Claude)
+// Shared prompt
 // ---------------------------------------------------------------------------
 
 const SYSTEM = `You read one conference web page and fill in catalog fields for a university team that plans conference travel.
@@ -167,6 +169,118 @@ ${body}
 </page_text>`;
 }
 
+/** Keep only well-formed answers from a parsed reply. */
+function readAnswers(parsed: unknown): AiAnswer[] {
+  const fields = parsed && typeof parsed === "object" ? (parsed as { fields?: unknown }).fields : undefined;
+  return Array.isArray(fields)
+    ? fields.filter(
+        (a): a is AiAnswer =>
+          !!a &&
+          typeof a === "object" &&
+          ["target", "field", "value", "quote"].every((k) => typeof (a as Record<string, unknown>)[k] === "string"),
+      )
+    : [];
+}
+
+// ---------------------------------------------------------------------------
+// NVIDIA (build.nvidia.com, OpenAI-compatible chat completions)
+// ---------------------------------------------------------------------------
+
+export const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
+/**
+ * Free endpoints on build.nvidia.com, tried in order: the next one is used
+ * when a model is busy, missing or not enabled for the key. Nemotron 3.5
+ * Lightning is fast with thinking off; Kimi K3 is stronger but always thinks.
+ */
+export const NVIDIA_DEFAULT_MODELS = ["nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3"];
+
+const NVIDIA_FORMAT = `
+
+Answer with one JSON object and nothing else, shaped like this:
+{"fields": [{"target": "conference_editions", "field": "city", "value": "Atlanta", "quote": "Join us in Atlanta, Georgia"}]}
+Return {"fields": []} if the page states none of the fields.`;
+
+/** Pull the JSON object out of a chat reply that may wrap it in prose, code fences or reasoning. */
+export function jsonFromChat(text: string): unknown {
+  const cleaned = text.replace(/<think>[\s\S]*?<\/think>/g, "");
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end < start) throw new SyntaxError("no JSON object in the answer");
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** One model's outcome, and whether trying the next model could help. */
+type Attempt = { result: AiResult; tryNext: boolean };
+
+export class NvidiaExtractor implements AiExtractor {
+  readonly provider = "nvidia";
+  readonly configured = true;
+  readonly models: string[];
+
+  constructor(
+    private readonly apiKey: string,
+    models: string | string[] = NVIDIA_DEFAULT_MODELS,
+    private readonly fetcher: Fetch = (url, init) => fetch(url, init),
+    private readonly baseUrl = NVIDIA_BASE_URL,
+  ) {
+    this.models = (Array.isArray(models) ? models : models.split(",")).map((m) => m.trim()).filter(Boolean);
+    if (this.models.length === 0) this.models = NVIDIA_DEFAULT_MODELS;
+  }
+
+  async extract(request: AiRequest): Promise<AiResult> {
+    if (request.fields.length === 0) return { status: "ok", answers: [] };
+    let last: AiResult = { status: "failed", error: "No AI model was tried." };
+    for (const model of this.models) {
+      const { result, tryNext } = await this.attempt(model, request);
+      if (!tryNext) return result;
+      last = result;
+    }
+    return last;
+  }
+
+  private async attempt(model: string, request: AiRequest): Promise<Attempt> {
+    const failed = (error: string, tryNext = true): Attempt => ({ result: { status: "failed", error }, tryNext });
+    try {
+      const res = await this.fetcher(`${this.baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${this.apiKey}`, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({
+          model,
+          temperature: 0,
+          // Reasoning models spend tokens thinking before they answer.
+          max_tokens: 16384,
+          messages: [
+            { role: "system", content: SYSTEM + NVIDIA_FORMAT },
+            { role: "user", content: aiPrompt(request) },
+          ],
+          // Nemotron thinks only when asked; extraction doesn't need it.
+          ...(model.startsWith("nvidia/nemotron") ? { chat_template_kwargs: { enable_thinking: false } } : {}),
+        }),
+        signal: AbortSignal.timeout(120_000),
+      });
+      if (res.status === 401) return failed("The AI API key was refused. Check NVIDIA_API_KEY.", false);
+      if (res.status === 403) return failed(`The NVIDIA key can't use "${model}" yet. Open the model on build.nvidia.com and click "Get API Key" for it.`);
+      if (res.status === 404) return failed(`The AI model "${model}" wasn't found. Check AI_EXTRACTION_MODEL.`);
+      if (res.status === 429) return failed("The AI service is busy. Try again in a minute.");
+      if (!res.ok) return failed(`The AI service returned an error (${res.status}).`);
+      const body = (await res.json()) as { choices?: { finish_reason?: string; message?: { content?: string | null } }[] };
+      const choice = body.choices?.[0];
+      if (choice?.finish_reason === "length") return failed("The AI's answer was cut off.");
+      return { result: { status: "ok", answers: readAnswers(jsonFromChat(choice?.message?.content ?? "")) }, tryNext: false };
+    } catch (err) {
+      if (err instanceof SyntaxError) return failed("The AI's answer wasn't readable.");
+      if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) return failed("The AI service took too long to answer.");
+      return failed(err instanceof Error ? err.message : String(err));
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Anthropic (Claude), used when only ANTHROPIC_API_KEY is set
+// ---------------------------------------------------------------------------
+
 /** The subset of the Anthropic client this module uses, so tests can fake it. */
 type MessagesClient = Pick<Anthropic, "messages">;
 
@@ -196,16 +310,7 @@ export class AnthropicExtractor implements AiExtractor {
       if (response.stop_reason === "refusal") return { status: "failed", error: "The AI declined to read this page." };
       if (response.stop_reason === "max_tokens") return { status: "failed", error: "The AI's answer was cut off." };
       const text = response.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-      const parsed = JSON.parse(text) as { fields?: unknown };
-      const answers = Array.isArray(parsed.fields)
-        ? parsed.fields.filter(
-            (a): a is AiAnswer =>
-              !!a &&
-              typeof a === "object" &&
-              ["target", "field", "value", "quote"].every((k) => typeof (a as Record<string, unknown>)[k] === "string"),
-          )
-        : [];
-      return { status: "ok", answers };
+      return { status: "ok", answers: readAnswers(JSON.parse(text)) };
     } catch (err) {
       if (err instanceof Anthropic.AuthenticationError) return { status: "failed", error: "The AI API key was refused. Check ANTHROPIC_API_KEY." };
       if (err instanceof Anthropic.RateLimitError) return { status: "failed", error: "The AI service is busy. Try again in a minute." };
@@ -216,12 +321,20 @@ export class AnthropicExtractor implements AiExtractor {
   }
 }
 
+/** Vercel only allows letters, digits and underscores, but accept the hyphenated spelling too. */
+export function nvidiaKey(env: Record<string, string | undefined> = process.env): string | undefined {
+  return env.NVIDIA_API_KEY?.trim() || env["NVIDIA-API-KEY"]?.trim() || undefined;
+}
+
 export function aiConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return !!env.ANTHROPIC_API_KEY?.trim();
+  return !!nvidiaKey(env) || !!env.ANTHROPIC_API_KEY?.trim();
 }
 
 export function aiExtractorFromEnv(env: Record<string, string | undefined> = process.env): AiExtractor {
-  const key = env.ANTHROPIC_API_KEY?.trim();
-  if (!key) return new DisabledAi();
-  return new AnthropicExtractor(key, env.AI_EXTRACTION_MODEL?.trim() || undefined);
+  const model = env.AI_EXTRACTION_MODEL?.trim() || undefined;
+  const nvidia = nvidiaKey(env);
+  if (nvidia) return new NvidiaExtractor(nvidia, model);
+  const anthropic = env.ANTHROPIC_API_KEY?.trim();
+  if (anthropic) return new AnthropicExtractor(anthropic, model);
+  return new DisabledAi();
 }

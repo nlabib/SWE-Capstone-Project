@@ -9,7 +9,10 @@ import {
   aiPrompt,
   AnthropicExtractor,
   DisabledAi,
+  jsonFromChat,
   missingFields,
+  NVIDIA_DEFAULT_MODELS,
+  NvidiaExtractor,
   type AiRequest,
 } from "./ai.ts";
 import { extractConferenceInfo, pageText } from "./extract.ts";
@@ -102,8 +105,15 @@ test("without a key the step is skipped and says what it needs", async () => {
   assert.ok(aiExtractorFromEnv({}) instanceof DisabledAi);
   const r = await new DisabledAi().extract();
   assert.equal(r.status, "skipped");
-  assert.match(r.status === "skipped" ? r.reason : "", /ANTHROPIC_API_KEY/);
-  assert.equal(aiExtractorFromEnv({ ANTHROPIC_API_KEY: "sk-test" }).configured, true);
+  assert.match(r.status === "skipped" ? r.reason : "", /NVIDIA_API_KEY/);
+  assert.equal(aiExtractorFromEnv({ ANTHROPIC_API_KEY: "sk-test" }).provider, "anthropic");
+});
+
+test("an NVIDIA key, in either spelling, wins over the Anthropic key", () => {
+  assert.equal(aiConfigured({ NVIDIA_API_KEY: "nvapi-x" }), true);
+  assert.equal(aiConfigured({ "NVIDIA-API-KEY": "nvapi-x" }), true);
+  assert.equal(aiExtractorFromEnv({ NVIDIA_API_KEY: "nvapi-x", ANTHROPIC_API_KEY: "sk-test" }).provider, "nvidia");
+  assert.equal(aiExtractorFromEnv({ "NVIDIA-API-KEY": "nvapi-x" }).provider, "nvidia");
 });
 
 test("the prompt carries the fields and caps the page text", () => {
@@ -166,6 +176,86 @@ test("refusals, cut-off answers and API errors fail softly", async () => {
 test("nothing to ask means no call", async () => {
   let called = false;
   const ai = new AnthropicExtractor("k", undefined, fakeClient(() => ((called = true), {})));
+  assert.deepEqual(await ai.extract({ ...request(), fields: [] }), { status: "ok", answers: [] });
+  assert.equal(called, false);
+});
+
+function fakeFetch(status: number, body: unknown, seen?: { url?: string; init?: RequestInit }) {
+  return async (url: string, init: RequestInit) => {
+    if (seen) Object.assign(seen, { url, init });
+    return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  };
+}
+
+const chat = (content: string, finish_reason = "stop") => ({ choices: [{ finish_reason, message: { role: "assistant", content } }] });
+
+test("the NVIDIA extractor calls the chat completions API and reads JSON from the reply", async () => {
+  const seen: { url?: string; init?: RequestInit } = {};
+  const answer = { fields: [{ target: "conference_editions", field: "city", value: "Atlanta", quote: "Atlanta" }, { bad: true }] };
+  const ai = new NvidiaExtractor("nvapi-x", undefined, fakeFetch(200, chat(`Here you go:\n\`\`\`json\n${JSON.stringify(answer)}\n\`\`\``), seen));
+  const r = await ai.extract(request());
+  assert.deepEqual(r, { status: "ok", answers: [{ target: "conference_editions", field: "city", value: "Atlanta", quote: "Atlanta" }] });
+  assert.equal(seen.url, "https://integrate.api.nvidia.com/v1/chat/completions");
+  assert.equal((seen.init?.headers as Record<string, string>).authorization, "Bearer nvapi-x");
+  const sent = JSON.parse(String(seen.init?.body)) as { model: string; messages: { role: string; content: string }[] };
+  assert.equal(sent.model, NVIDIA_DEFAULT_MODELS[0]);
+  assert.deepEqual((sent as unknown as { chat_template_kwargs: unknown }).chat_template_kwargs, { enable_thinking: false });
+  assert.match(sent.messages[0].content, /one JSON object/);
+  // The example in the format hint must use a real target, or the model copies a wrong one.
+  const example = jsonFromChat(sent.messages[0].content.slice(sent.messages[0].content.indexOf("{"), sent.messages[0].content.indexOf("\n", sent.messages[0].content.indexOf("{"))));
+  const [hint] = (example as { fields: { target: string; field: string }[] }).fields;
+  assert.equal(aiCandidates([{ ...hint, value: "Atlanta", quote: "Atlanta" }], request()).length, 1);
+  assert.match(sent.messages[1].content, /field "city": City/);
+});
+
+test("the models can be overridden with a comma-separated list", () => {
+  const ai = aiExtractorFromEnv({ NVIDIA_API_KEY: "nvapi-x", AI_EXTRACTION_MODEL: " z-ai/glm-5.3 , moonshotai/kimi-k3 " });
+  assert.ok(ai instanceof NvidiaExtractor);
+  assert.deepEqual(ai.models, ["z-ai/glm-5.3", "moonshotai/kimi-k3"]);
+  assert.deepEqual((aiExtractorFromEnv({ NVIDIA_API_KEY: "nvapi-x" }) as NvidiaExtractor).models, NVIDIA_DEFAULT_MODELS);
+});
+
+test("a busy or unavailable model falls through to the next one, a bad key does not", async () => {
+  const tried: string[] = [];
+  const fetcher = (statusFor: (model: string) => number) => async (_url: string, init: RequestInit) => {
+    const { model } = JSON.parse(String(init.body)) as { model: string };
+    tried.push(model);
+    const status = statusFor(model);
+    return new Response(JSON.stringify(status === 200 ? chat('{"fields": []}') : {}), { status });
+  };
+  const ok = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher((m) => (m === "a/one" ? 429 : 200))).extract(request());
+  assert.deepEqual(ok, { status: "ok", answers: [] });
+  assert.deepEqual(tried, ["a/one", "b/two"]);
+  tried.length = 0;
+  const denied = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher(() => 401)).extract(request());
+  assert.equal(denied.status, "failed");
+  assert.deepEqual(tried, ["a/one"]);
+  tried.length = 0;
+  const allDown = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher(() => 403)).extract(request());
+  assert.match(allDown.status === "failed" ? allDown.error : "", /b\/two/);
+  assert.deepEqual(tried, ["a/one", "b/two"]);
+});
+
+test("NVIDIA errors and unreadable replies fail softly", async () => {
+  const run = (status: number, body: unknown) => new NvidiaExtractor("k", ["a/one"], fakeFetch(status, body)).extract(request());
+  assert.deepEqual(await run(401, {}), { status: "failed", error: "The AI API key was refused. Check NVIDIA_API_KEY." });
+  assert.equal((await run(429, {})).status, "failed");
+  assert.equal((await run(500, {})).status, "failed");
+  assert.deepEqual(await run(200, chat("sorry, no")), { status: "failed", error: "The AI's answer wasn't readable." });
+  assert.deepEqual(await run(200, chat('{"fields": [', "length")), { status: "failed", error: "The AI's answer was cut off." });
+  const thrown = await new NvidiaExtractor("k", ["a/one"], async () => {
+    throw new TypeError("fetch failed");
+  }).extract(request());
+  assert.deepEqual(thrown, { status: "failed", error: "fetch failed" });
+});
+
+test("reasoning blocks are ignored when reading the reply", () => {
+  assert.deepEqual(jsonFromChat('<think>maybe {"x": 1}</think>\n{"fields": []}'), { fields: [] });
+});
+
+test("NVIDIA: nothing to ask means no call", async () => {
+  let called = false;
+  const ai = new NvidiaExtractor("k", undefined, async () => ((called = true), new Response("{}")));
   assert.deepEqual(await ai.extract({ ...request(), fields: [] }), { status: "ok", answers: [] });
   assert.equal(called, false);
 });
