@@ -29,6 +29,8 @@ export default async function OutcomesPage() {
     listPlanningRecords(),
   ]);
   const attended = planning.filter((p) => p.statusCode === "attended");
+  // The database lets admins and a report's author add follow-ups to it.
+  const followUpReports = isAdmin ? reports : reports.filter((r) => r.submittedBy === user.id);
 
   return (
     <>
@@ -131,7 +133,7 @@ export default async function OutcomesPage() {
                     <Td>
                       <PlanningStatusBadge code={p.statusCode} label={p.status} />
                     </Td>
-                    <Td className="tabular-nums">{formatMoney(p.total)}</Td>
+                    <Td className="tabular-nums">{formatMoney(p.totalUsd)}</Td>
                   </tr>
                 ))}
               </Table>
@@ -175,14 +177,14 @@ export default async function OutcomesPage() {
             )}
           </Card>
 
-          {canFollowUp && reports.length > 0 && (
+          {canFollowUp && followUpReports.length > 0 && (
             <Disclosure title="Add a follow-up" description="Attach a next step to an outcome report.">
               <ActionForm action={addFollowUp} submitLabel="Add follow-up">
                 <Field label="Outcome report" required>
                   <Select
                     name="outcome_report_id"
                     required
-                    options={reports.map((r) => ({ value: r.id, label: `${r.edition}${r.center ? ` (${r.center})` : ""}` }))}
+                    options={followUpReports.map((r) => ({ value: r.id, label: `${r.edition}${r.center ? ` (${r.center})` : ""}` }))}
                   />
                 </Field>
                 <Field label="Action" required>

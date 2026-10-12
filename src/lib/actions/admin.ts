@@ -89,13 +89,15 @@ export async function approveUser(_: FormState, form: FormData): Promise<FormSta
     const id = text(form, "id");
     if (!id) throw new FormError("Missing user.");
     const supabase = await createClient();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .update({ role: role(form), center_id: text(form, "center_id"), is_active: true, pending_approval: false })
       .eq("id", id)
-      .eq("pending_approval", true);
+      .eq("pending_approval", true)
+      .select("id");
     if (error) return fail(dbMessage(error));
     revalidatePath("/admin", "layout");
+    if (data.length === 0) return fail("That account isn't waiting for approval anymore. Another admin may have handled it.");
     return ok("Approved. They can sign in now.");
   });
 }
@@ -107,13 +109,15 @@ export async function rejectUser(_: FormState, form: FormData): Promise<FormStat
     const id = text(form, "id");
     if (!id) throw new FormError("Missing user.");
     const supabase = await createClient();
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .update({ is_active: false, pending_approval: false })
       .eq("id", id)
-      .eq("pending_approval", true);
+      .eq("pending_approval", true)
+      .select("id");
     if (error) return fail(dbMessage(error));
     revalidatePath("/admin", "layout");
+    if (data.length === 0) return fail("That account isn't waiting for approval anymore. Another admin may have handled it.");
     return ok("Rejected.");
   });
 }

@@ -18,6 +18,7 @@ export function terms(text: string | null | undefined): string[] {
   const words = text
     .toLowerCase()
     .normalize("NFKD")
+    .replace(/\p{M}/gu, "") // "Görlitz" -> "gorlitz", not "go rlitz"
     .replace(/[^a-z0-9\s-]/g, " ")
     .split(/[\s-]+/)
     .filter((w) => w.length >= 3 && !STOPWORDS.has(w))

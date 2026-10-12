@@ -13,8 +13,9 @@ export async function GET(request: NextRequest) {
   const user = await getCurrentUser();
   if (!user || !user.isActive) return new Response("Sign in to download the calendar.", { status: 401 });
 
-  const scope = request.nextUrl.searchParams.get("scope") || "all";
-  const { deadlines, editions, participation } = await listCalendarEntries();
+  // Scope ends up in the file name header, so keep it to plain characters.
+  const scope = (request.nextUrl.searchParams.get("scope") || "all").replace(/[^\w-]/g, "").slice(0, 40) || "all";
+  const { deadlines, editions, participation } = await listCalendarEntries(user.id);
 
   const events = calendarEvents(
     {
@@ -31,6 +32,7 @@ export async function GET(request: NextRequest) {
           name: c.name,
           acronym: c.acronym,
           year: d.conference_editions.year,
+          conferenceCenters: c.conference_center_interests.map((i) => i.centers?.code).filter((x): x is string => !!x),
         };
       }),
       editions: editions.map((e) => ({

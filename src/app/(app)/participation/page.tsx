@@ -85,8 +85,10 @@ export default async function ParticipationPage({ searchParams }: PageProps<"/pa
 
   const mine = requests.filter((r) => r.personId === user.id);
   const toRecommend = requests.filter((r) => r.supervisorId === user.id && r.status === "requested" && r.personId !== user.id);
-  const toDecide = canApprove ? requests.filter((r) => r.status === "requested" || r.status === "recommended") : [];
-  const toConfirm = canApprove ? requests.filter((r) => r.status === "approved") : [];
+  // Coordinators don't decide their own trips (the database refuses it); admins can.
+  const decidable = canApprove ? requests.filter((r) => r.personId !== user.id || user.role === "admin") : [];
+  const toDecide = decidable.filter((r) => r.status === "requested" || r.status === "recommended");
+  const toConfirm = decidable.filter((r) => r.status === "approved");
   const myCenter = centers.find((c) => c.code === profile?.centers?.code)?.id ?? "";
   const myPapers = papers.filter((p) => p.editorIds.includes(user.id));
   const supervisors = people

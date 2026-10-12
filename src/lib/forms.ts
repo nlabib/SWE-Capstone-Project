@@ -32,8 +32,14 @@ export function integer(form: FormData, name: string): number | null {
 export function date(form: FormData, name: string): string | null {
   const t = text(form, name);
   if (t == null) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || Number.isNaN(Date.parse(t))) throw new FormError(`${name} must be a date.`);
+  // Date.parse rolls 2026-02-31 over to March 3, so round-trip to catch impossible days.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || !isRealDate(t)) throw new FormError(`${name} must be a date.`);
   return t;
+}
+
+export function isRealDate(iso: string): boolean {
+  const ms = Date.parse(`${iso}T00:00:00Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === iso;
 }
 
 /** An http(s) URL, or null when blank. */

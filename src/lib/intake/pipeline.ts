@@ -3,6 +3,7 @@ import type { Json, TablesInsert, TablesUpdate } from "@/lib/supabase/database.t
 import { AI_NEEDS_KEY, aiCandidates, aiExtractorFromEnv, missingFields, type AiExtractor } from "./ai.ts";
 import { extractConferenceInfo, pageText, type Candidate } from "./extract.ts";
 import { fetchConferencePage, FetchRefused } from "./fetch.ts";
+import { dbMessage } from "../forms.ts";
 import { fieldDef, InvalidValue, parseReviewedValue, sameValue, writeCheck } from "./review.ts";
 
 // The known-conference intake workflow from SDS 4.4 (SCRUM-35/42/44):
@@ -19,8 +20,10 @@ function hostOf(url: string): string {
 type Response = { data: unknown; error: { message: string } | null };
 
 /** A query's data, or throw its error. */
+// Database refusals (a duplicate name, a date check) come back to the reviewer
+// as a message instead of an error page.
 function must<R extends Response>(r: R): Extract<R, { error: null }>["data"] {
-  if (r.error) throw new Error(r.error.message);
+  if (r.error) throw new IntakeProblem(dbMessage(r.error));
   return r.data as Extract<R, { error: null }>["data"];
 }
 
@@ -227,6 +230,8 @@ export type ApproveInput = {
   accepted: Set<string>;
   values: Map<string, string>;
   informationStatus: TablesInsert<"conference_editions">["information_status"] | null;
+  /** Typed by the reviewer when the page gave no year to accept. */
+  year?: number | null;
   reviewerId: string;
 };
 
@@ -276,6 +281,7 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
   const chosenYear = yearSuggestion ? chosen.get(yearSuggestion.id) : undefined;
   const editionYear =
     (typeof chosenYear === "number" ? chosenYear : null) ??
+    input.year ??
     (submission.edition_id
       ? must(await supabase.from("conference_editions").select("year").eq("id", submission.edition_id).single()).year
       : null);
@@ -310,7 +316,10 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
     );
   }
 
-  const needsEdition = of("conference_editions").length > 0 || of("deadlines").length > 0 || input.informationStatus != null;
+  // A status alone only matters for an edition that exists; conference-only
+  // values (a description, say) don't need a year.
+  const needsEdition =
+    of("conference_editions").length > 0 || of("deadlines").length > 0 || (input.informationStatus != null && edition != null);
   if (needsEdition && !editionYear) throw new IntakeProblem("Accept or enter the edition's year so the right edition is created or updated.");
 
   // 3. Write: conference, edition, deadlines, provenance, review state.
@@ -346,14 +355,14 @@ export async function approveCandidates(supabase: Supabase, submissionId: string
     );
     if (input.informationStatus) editionValues.information_status = input.informationStatus;
     if (input.informationStatus === "complete") editionValues.last_verified_at = new Date().toISOString();
+    const start = (editionValues.start_date ?? edition?.start_date) as string | null | undefined;
+    const end = (editionValues.end_date ?? edition?.end_date) as string | null | undefined;
+    if (start && end && end < start) throw new IntakeProblem("The end date is before the start date.");
     if (edition) {
       if (Object.keys(editionValues).length) {
         must(await supabase.from("conference_editions").update(editionValues as TablesUpdate<"conference_editions">).eq("id", edition.id));
       }
     } else {
-      const start = editionValues.start_date as string | undefined;
-      const end = editionValues.end_date as string | undefined;
-      if (start && end && end < start) throw new IntakeProblem("The end date is before the start date.");
       editionId = must(
         await supabase
           .from("conference_editions")

@@ -16,6 +16,8 @@ export interface CalendarDeadline {
   name: string;
   acronym: string | null;
   year: number;
+  /** Centers interested in the conference, for deadlines meant for all centers. */
+  conferenceCenters?: string[];
 }
 
 export interface CalendarEdition {
@@ -45,9 +47,15 @@ export function calendarName(scope: string) {
 
 export function calendarEvents({ deadlines, editions, mine }: CalendarEntries, scope: string, origin: string): CalendarEvent[] {
   const editionCenters = new Map(editions.map((e) => [e.id, e.centers]));
-  const wanted = (editionId: string, center?: string | null) =>
+  // An edition without dates has no calendar event, so an all-centers
+  // deadline falls back to the conference's own centers.
+  const wanted = (editionId: string, center?: string | null, conferenceCenters?: string[]) =>
     scope === "all" ||
-    (scope === "mine" ? mine.has(editionId) : center ? center === scope : (editionCenters.get(editionId) ?? []).includes(scope));
+    (scope === "mine"
+      ? mine.has(editionId)
+      : center
+        ? center === scope
+        : (conferenceCenters ?? editionCenters.get(editionId) ?? []).includes(scope));
   return [
     ...editions
       .filter((e) => wanted(e.id))
@@ -60,7 +68,7 @@ export function calendarEvents({ deadlines, editions, mine }: CalendarEntries, s
         url: e.url ?? `${origin}/catalog/${e.conferenceId}`,
       })),
     ...deadlines
-      .filter((d) => wanted(d.editionId, d.center))
+      .filter((d) => wanted(d.editionId, d.center, d.conferenceCenters))
       .map((d) => ({
         uid: `deadline-${d.id}`,
         title: `${d.type}: ${d.acronym || d.name} ${d.year}${d.completed ? " (done)" : ""}`,
@@ -92,6 +100,7 @@ export function entriesFromFeed(json: unknown): CalendarEntries {
         name: str(d.name) ?? "Conference",
         acronym: str(d.acronym),
         year: Number(d.year),
+        conferenceCenters: Array.isArray(d.centers) ? d.centers.filter((c): c is string => typeof c === "string") : undefined,
       })),
     editions: rows(feed.editions)
       .filter((e) => str(e.id) && str(e.start_date))

@@ -63,7 +63,7 @@ export function parseDate(raw: string, fallbackYear?: number | null): string | n
   // Excel day number that lost its date format on the way to CSV.
   if (/^\d{5}(\.\d+)?$/.test(s)) {
     const n = Number(s);
-    if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86_400_000).toISOString().slice(0, 10);
+    if (n > 20000 && n < 80000) return new Date(Date.UTC(1899, 11, 30) + Math.floor(n) * 86_400_000).toISOString().slice(0, 10);
   }
   return null;
 }

@@ -38,6 +38,9 @@ export function EditionForm({
           <Field label="Format">
             <Select name="format" defaultValue={d.format ?? ""} placeholder="Unknown" options={options(FORMAT_LABELS)} />
           </Field>
+          <Field label="Edition name" hint="Optional, e.g. ICSE 2027 or 49th ICSE." className="sm:col-span-3">
+            <Input name="edition_label" defaultValue={d.edition_label ?? ""} />
+          </Field>
         </div>
       </FormSection>
       <FormSection title="When and where">
@@ -56,6 +59,9 @@ export function EditionForm({
           </Field>
           <Field label="City">
             <Input name="city" defaultValue={d.city ?? ""} />
+          </Field>
+          <Field label="State or region">
+            <Input name="region" defaultValue={d.region ?? ""} />
           </Field>
           <Field label="Country">
             <Input name="country" defaultValue={d.country ?? ""} />

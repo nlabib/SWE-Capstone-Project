@@ -86,7 +86,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
     fetchAll((from, to) =>
       db
         .from("planning_records")
-        .select("edition_id, center_id, status_code, estimated_total, planning_statuses(label), centers(code)")
+        .select("edition_id, center_id, status_code, estimated_total_usd, planning_statuses(label), centers(code)")
         .order("id")
         .range(from, to),
     ),
@@ -97,6 +97,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
         .gte("due_date", today)
         .lte("due_date", addDays(today, 366))
         .neq("verification_status", "rejected")
+        .is("completed_at", null)
         .order("due_date")
         .order("id")
         .range(from, to),
@@ -150,7 +151,7 @@ export async function loadReportData(db: Db, now = new Date()): Promise<ReportDa
         centerCode: p.centers?.code ?? null,
         statusCode: p.status_code,
         status: p.planning_statuses?.label ?? p.status_code,
-        total: p.estimated_total,
+        total: p.estimated_total_usd,
       })),
     deadlines: deadlines
       .filter((d) => editionMap.has(d.edition_id))

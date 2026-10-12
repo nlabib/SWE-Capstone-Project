@@ -203,6 +203,11 @@ export default async function ReviewSubmissionPage({ params, searchParams }: Pag
                       options={options(INFORMATION_STATUS_LABELS)}
                     />
                   </Field>
+                  {!edition && (
+                    <Field label="Edition year" hint="Only needed when the page gave no year to accept above." className="mt-4 max-w-48">
+                      <Input name="edition_year" type="number" min={1950} max={2100} step={1} inputMode="numeric" />
+                    </Field>
+                  )}
                   <p className="mt-3 text-sm text-muted">
                     Unticked values are rejected. Fields the page didn&apos;t state stay blank rather than guessed.
                   </p>

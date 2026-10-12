@@ -244,14 +244,19 @@ export function options<K extends string>(labels: Record<K, string>) {
   return (Object.entries(labels) as [K, string][]).map(([value, label]) => ({ value, label }));
 }
 
-/** Today's date as YYYY-MM-DD in UTC. */
+// KSU runs on US Eastern time. "Today" is the date there, so a deadline due
+// today doesn't turn into "past" at 8 pm local when UTC rolls over.
+export const APP_TIME_ZONE = "America/New_York";
+const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: APP_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Today's date as YYYY-MM-DD in the app's time zone (US Eastern). */
 export function todayIso(today = new Date()): string {
-  return today.toISOString().slice(0, 10);
+  return localDate.format(today);
 }
 
-/** Whole days from today (UTC) until an ISO date. Negative when past. */
+/** Whole days from today (US Eastern) until an ISO date. Negative when past. */
 export function daysUntil(isoDate: string, today = new Date()): number {
-  const start = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const start = Date.parse(`${todayIso(today)}T00:00:00Z`);
   const [y, m, d] = isoDate.slice(0, 10).split("-").map(Number);
   return Math.round((Date.UTC(y, m - 1, d) - start) / 86_400_000);
 }
