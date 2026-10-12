@@ -201,6 +201,10 @@ test("the NVIDIA extractor calls the chat completions API and reads JSON from th
   assert.equal(sent.model, NVIDIA_DEFAULT_MODELS[0]);
   assert.deepEqual((sent as unknown as { chat_template_kwargs: unknown }).chat_template_kwargs, { enable_thinking: false });
   assert.match(sent.messages[0].content, /one JSON object/);
+  // The example in the format hint must use a real target, or the model copies a wrong one.
+  const example = jsonFromChat(sent.messages[0].content.slice(sent.messages[0].content.indexOf("{"), sent.messages[0].content.indexOf("\n", sent.messages[0].content.indexOf("{"))));
+  const [hint] = (example as { fields: { target: string; field: string }[] }).fields;
+  assert.equal(aiCandidates([{ ...hint, value: "Atlanta", quote: "Atlanta" }], request()).length, 1);
   assert.match(sent.messages[1].content, /field "city": City/);
 });
 

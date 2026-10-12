@@ -197,7 +197,7 @@ export const NVIDIA_DEFAULT_MODELS = ["nvidia/nemotron-3.5-lightning-30b-a3b", "
 const NVIDIA_FORMAT = `
 
 Answer with one JSON object and nothing else, shaped like this:
-{"fields": [{"target": "conferences", "field": "city", "value": "Atlanta", "quote": "Join us in Atlanta, Georgia"}]}
+{"fields": [{"target": "conference_editions", "field": "city", "value": "Atlanta", "quote": "Join us in Atlanta, Georgia"}]}
 Return {"fields": []} if the page states none of the fields.`;
 
 /** Pull the JSON object out of a chat reply that may wrap it in prose, code fences or reasoning. */
