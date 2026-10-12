@@ -1,9 +1,23 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
-// Wide tables scroll sideways inside their card on small screens.
-export function Table({ head, children, minWidth = 480 }: { head: ReactNode[]; children: ReactNode; minWidth?: number }) {
+// Wide tables scroll sideways inside their card on small screens. With
+// `stack`, phones get one card per row instead: each cell sits under its
+// column name, so nothing is cut off and nothing needs sideways scrolling.
+export function Table({
+  head,
+  children,
+  minWidth = 480,
+  stack = false,
+}: {
+  head: ReactNode[];
+  children: ReactNode;
+  minWidth?: number;
+  stack?: boolean;
+}) {
+  const id = `t${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
-    <div className="-mx-5 overflow-x-auto">
+    <div className={`-mx-5 overflow-x-auto ${stack ? "table-stack" : ""}`} id={stack ? id : undefined}>
+      {stack && <StackLabels id={id} head={head} />}
       <table className="w-full text-left text-sm" style={{ minWidth }}>
         <thead>
           <tr className="border-y border-line bg-zinc-50/80 text-xs font-medium text-muted">
@@ -18,6 +32,20 @@ export function Table({ head, children, minWidth = 480 }: { head: ReactNode[]; c
       </table>
     </div>
   );
+}
+
+// Column names for the stacked phone layout, drawn before each cell by CSS
+// (see .table-stack in globals.css). The first column is the row's title, so it
+// goes unlabelled, as do headings that aren't plain text.
+function StackLabels({ id, head }: { id: string; head: ReactNode[] }) {
+  const rules = head
+    .map((h, i) =>
+      i > 0 && typeof h === "string" && h.trim()
+        ? `#${id} td:nth-child(${i + 1})::before{content:${JSON.stringify(h).replace(/</g, "\\3c ")}}`
+        : "",
+    )
+    .join("");
+  return rules ? <style>{`@media (max-width:639.98px){${rules}}`}</style> : null;
 }
 
 export function Td({ children, className = "" }: { children: ReactNode; className?: string }) {

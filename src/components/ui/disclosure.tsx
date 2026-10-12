@@ -24,7 +24,7 @@ export function Disclosure({
     <details
       id={id}
       open={defaultOpen}
-      className={`group min-w-0 scroll-mt-20 rounded-xl border border-line bg-white shadow-sm open:shadow ${className}`}
+      className={`group min-w-0 scroll-mt-28 lg:scroll-mt-20 rounded-xl border border-line bg-white shadow-sm open:shadow ${className}`}
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl px-5 py-4 select-none hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 [&::-webkit-details-marker]:hidden">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-gold/25 text-ink">

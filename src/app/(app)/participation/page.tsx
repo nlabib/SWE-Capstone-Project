@@ -152,7 +152,7 @@ export default async function ParticipationPage({ searchParams }: PageProps<"/pa
 
         {toRecommend.length > 0 && (
           <Card title="Waiting for your recommendation" description="Requests that name you as supervisor.">
-            <Table head={["Who", "Conference", "Cost", ""]} minWidth={760}>
+            <Table head={["Who", "Conference", "Cost", ""]} minWidth={760} stack>
               {toRecommend.map((r) => (
                 <tr key={r.id}>
                   <Td>
@@ -182,7 +182,7 @@ export default async function ParticipationPage({ searchParams }: PageProps<"/pa
             {toDecide.length === 0 ? (
               <EmptyState icon="checkCircle" title="Nothing waiting for a decision" compact />
             ) : (
-              <Table head={["Who", "Conference", "Status", "Cost", ""]} minWidth={900}>
+              <Table head={["Who", "Conference", "Status", "Cost", ""]} minWidth={900} stack>
                 {toDecide.map((r) => (
                   <tr key={r.id}>
                     <Td>
@@ -236,7 +236,7 @@ export default async function ParticipationPage({ searchParams }: PageProps<"/pa
           {mine.length === 0 ? (
             <EmptyState icon="flag" title="You haven't asked to attend anything yet" compact />
           ) : (
-            <Table head={["Conference", "Role", "Status", "Notes", ""]} minWidth={760}>
+            <Table head={["Conference", "Role", "Status", "Notes", ""]} minWidth={760} stack>
               {mine.map((r) => (
                 <tr key={r.id}>
                   <Td>
@@ -262,7 +262,7 @@ export default async function ParticipationPage({ searchParams }: PageProps<"/pa
           {requests.filter((r) => r.status === "approved" || r.status === "attended").length === 0 ? (
             <EmptyState icon="users" title="No approved participation yet" compact />
           ) : (
-            <Table head={["Who", "Conference", "Status", "Shares"]} minWidth={700}>
+            <Table head={["Who", "Conference", "Status", "Shares"]} minWidth={700} stack>
               {requests
                 .filter((r) => r.status === "approved" || r.status === "attended")
                 .map((r) => (

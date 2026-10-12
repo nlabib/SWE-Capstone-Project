@@ -92,7 +92,7 @@ export default async function MetricsPage({ searchParams }: PageProps<"/metrics"
 
       <div className="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <Card title="All metrics" description={`${filter.year ?? "All years"} · ${filter.center ?? "Both centers"}`}>
-          <Table head={["Metric", "Value", "How it's calculated"]} minWidth={700}>
+          <Table head={["Metric", "Value", "How it's calculated"]} minWidth={520}>
             {rows.map((r) => (
               <tr key={r.label}>
                 <Td>
@@ -100,7 +100,7 @@ export default async function MetricsPage({ searchParams }: PageProps<"/metrics"
                   <span className="block text-xs text-muted">{r.group}</span>
                 </Td>
                 <Td className="whitespace-nowrap tabular-nums">{r.value}</Td>
-                <Td className="text-xs text-muted">{r.formula}</Td>
+                <Td className="min-w-48 text-xs text-muted">{r.formula}</Td>
               </tr>
             ))}
           </Table>

@@ -178,7 +178,7 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
             </EmptyState>
           )
         ) : (
-          <Table head={["Conference", "Centers", "Themes", "Edition", "Fee from", "Indexing", "Status"]} minWidth={900}>
+          <Table head={["Conference", "Centers", "Themes", "Edition", "Fee from", "Indexing", "Status"]} minWidth={900} stack>
             {results.map(({ c, edition }) => (
               <tr key={c.id}>
                 <Td>

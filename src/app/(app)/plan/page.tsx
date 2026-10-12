@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import { PageHeader } from "@/components/shell/page-header";
+import { SectionNav, type Section } from "@/components/shell/section-nav";
 import { Badge, PlanningStatusBadge, ReimbursementBadge } from "@/components/ui/badge";
 import { ActionForm } from "@/components/ui/action-form";
 import { Card, EmptyState, Notice } from "@/components/ui/card";
@@ -95,6 +96,14 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
   const budgetTotal = records
     .filter((r) => r.statusCode !== "not_attending")
     .reduce((sum, r) => sum + spend({ actualUsd: r.actualUsd, estimatedUsd: r.totalUsd }), 0);
+  const sections: Section[] = [
+    { id: "records", label: "Planning records" },
+    ...(summary.rows.length > 0 ? [{ id: "budget-summary", label: "Budget by center" }] : []),
+    ...(canEdit && !noEditions ? [{ id: "budget", label: "Add estimate" }] : []),
+    { id: "compare", label: "Lowest cost" },
+    { id: "funding", label: "Funding" },
+    { id: "evaluate", label: canEvaluate && !noEditions ? "Rate an edition" : "Criteria" },
+  ];
 
   return (
     <>
@@ -102,6 +111,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
         title="Evaluate & plan"
         description="Rate each edition for CAC and CDSA, track where it stands, and estimate what attending will cost."
       />
+      <SectionNav sections={sections} />
 
       {noEditions && (
         <div className="mb-4">
@@ -136,6 +146,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
 
       <div className="space-y-4">
         <Card
+          id="records"
           title="Planning records"
           description="One row per edition and center."
           aside={
@@ -152,7 +163,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               {canEdit && !noEditions ? "Add a budget estimate below to start planning an edition." : "Planning records will appear here."}
             </EmptyState>
           ) : (
-            <Table head={["Edition", "Center", "Status", "Costs", "Less funding", "Net estimate", "Actual", "Reimbursement"]} minWidth={1000}>
+            <Table head={["Edition", "Center", "Status", "Costs", "Less funding", "Net estimate", "Actual", "Reimbursement"]} minWidth={1000} stack>
               {records.map((r) => {
                 const parts = (
                   [
@@ -188,11 +199,11 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
                     </Td>
                     <Td className="text-xs">
                       <span className="font-medium tabular-nums">{amount(r.gross)}</span>
-                      {parts.map(([label, v]) => (
-                        <span key={label} className="block text-muted">
-                          {label} {amount(v)}
+                      {parts.length > 0 && (
+                        <span className="block max-w-56 text-muted">
+                          {parts.map(([label, v]) => `${label} ${amount(v)}`).join(" · ")}
                         </span>
-                      ))}
+                      )}
                     </Td>
                     <Td className="text-xs tabular-nums">
                       {(r.discount ?? 0) + (r.funding ?? 0) > 0 ? amount((r.discount ?? 0) + (r.funding ?? 0)) : "—"}
@@ -401,7 +412,7 @@ export default async function PlanPage({ searchParams }: PageProps<"/plan">) {
               Loosen a requirement, or add upcoming editions to the catalog.
             </EmptyState>
           ) : (
-            <Table head={["Edition", "Starts", "Tier", "Indexing", "Best known cost"]} minWidth={760}>
+            <Table head={["Edition", "Starts", "Tier", "Indexing", "Best known cost"]} minWidth={760} stack>
               {comparison.priced.slice(0, comparing ? 15 : 8).map((o, i) => (
                 <tr key={o.editionId}>
                   <Td>

@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from "react";
 
 const controlBase =
-  "block w-full rounded-lg border font-normal shadow-xs transition-colors focus:outline-none focus:ring-3 disabled:cursor-not-allowed";
+  "block rounded-lg border font-normal shadow-xs transition-colors focus:outline-none focus:ring-3 disabled:cursor-not-allowed";
 const skins = {
   light:
     "border-zinc-300 bg-white text-ink placeholder:text-zinc-400 hover:border-zinc-400 focus:border-blue-600 focus:ring-blue-600/15 disabled:bg-zinc-50 disabled:text-zinc-500",
@@ -12,8 +12,11 @@ const sizes = { md: "px-3 py-2 text-sm", sm: "px-2 py-1 text-xs", lg: "px-3 py-2
 
 type ControlStyle = { skin?: keyof typeof skins; controlSize?: keyof typeof sizes };
 
-export function controlClass({ skin = "light", controlSize = "md" }: ControlStyle = {}) {
-  return `${controlBase} ${skins[skin]} ${sizes[controlSize]}`;
+export function controlClass({ skin = "light", controlSize = "md" }: ControlStyle = {}, className = "") {
+  // Full width unless the caller sets a width (w-36, sm:w-40...). Both in one
+  // class list would conflict, and Tailwind's order, not ours, picks the winner.
+  const width = /(^|\s|:)w-/.test(className) ? "" : "w-full";
+  return `${controlBase} ${width} ${skins[skin]} ${sizes[controlSize]} ${className}`.trim();
 }
 
 export function Field({
@@ -47,11 +50,11 @@ export function Field({
 }
 
 export function Input({ className = "", skin, controlSize, ...props }: ComponentProps<"input"> & ControlStyle) {
-  return <input className={`${controlClass({ skin, controlSize })} ${className}`} {...props} />;
+  return <input className={controlClass({ skin, controlSize }, className)} {...props} />;
 }
 
 export function Textarea({ className = "", skin, controlSize, ...props }: ComponentProps<"textarea"> & ControlStyle) {
-  return <textarea rows={3} className={`${controlClass({ skin, controlSize })} ${className}`} {...props} />;
+  return <textarea rows={3} className={controlClass({ skin, controlSize }, className)} {...props} />;
 }
 
 export type Option = { value: string; label: string };
@@ -65,7 +68,7 @@ export function Select({
   ...props
 }: ComponentProps<"select"> & ControlStyle & { options: readonly Option[]; placeholder?: string }) {
   return (
-    <select className={`${controlClass({ skin, controlSize })} pr-8 ${className}`} {...props}>
+    <select className={controlClass({ skin, controlSize }, `pr-8 ${className}`)} {...props}>
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((o) => (
         <option key={o.value} value={o.value}>

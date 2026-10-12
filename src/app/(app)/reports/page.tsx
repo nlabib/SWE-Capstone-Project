@@ -153,7 +153,7 @@ export default async function ReportsPage() {
 
         <Card id="export" title="Export a CSV" description="Download conference information as a spreadsheet, filtered how you like.">
           <form action="/reports/export" method="get" className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2 lg:max-w-xl">
+            <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Center">
                 <Select name="center" defaultValue="all" options={[{ value: "all", label: "All centers" }, ...centers.map((c) => ({ value: c.code, label: c.code }))]} />
               </Field>
@@ -164,14 +164,16 @@ export default async function ReportsPage() {
                 <Select name="theme" defaultValue="" placeholder="All themes" options={themes.map((t) => ({ value: t.name, label: t.name }))} />
               </Field>
             </div>
-            <div className="space-y-2">
-              <Checkbox name="upcoming" value="1" label="Only editions with upcoming deadlines" />
-              <Checkbox name="planned" value="1" label="Only editions with a planning record" />
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <div className="flex flex-wrap gap-x-6 gap-y-2">
+                <Checkbox name="upcoming" value="1" label="Only editions with upcoming deadlines" />
+                <Checkbox name="planned" value="1" label="Only editions with a planning record" />
+              </div>
+              <Button type="submit" variant="primary">
+                <Icon name="download" />
+                Download CSV
+              </Button>
             </div>
-            <Button type="submit" variant="primary">
-              <Icon name="download" />
-              Download CSV
-            </Button>
           </form>
           <p className="mt-3 text-xs text-muted">PDF reports are out of scope for Phase 1.</p>
         </Card>

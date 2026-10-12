@@ -27,7 +27,7 @@ export function initials(name: string) {
 export function AccountMenu({ user }: { user: CurrentUser }) {
   const name = user.fullName ?? user.email ?? "Signed in";
   const action =
-    "flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-gold";
+    "flex w-full flex-col items-center gap-1 rounded-md px-1 py-1.5 text-[11px] leading-none whitespace-nowrap text-zinc-300 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-gold";
 
   return (
     <div className="rounded-lg bg-white/5 p-3">
@@ -42,17 +42,17 @@ export function AccountMenu({ user }: { user: CurrentUser }) {
           <span className="block text-xs text-zinc-400">{SHORT_ROLE[user.role]}</span>
         </span>
       </div>
-      <div className="mt-3 flex gap-1">
+      <div className="mt-3 grid grid-cols-3 gap-1">
         <Link href="/account/profile" className={action}>
-          <Icon name="users" className="h-3.5 w-3.5" />
+          <Icon name="users" className="h-4 w-4" />
           Profile
         </Link>
         <Link href="/account/password" className={action}>
-          <Icon name="key" className="h-3.5 w-3.5" />
+          <Icon name="key" className="h-4 w-4" />
           Password
         </Link>
         <SignOutButton className={action}>
-          <Icon name="logout" className="h-3.5 w-3.5" />
+          <Icon name="logout" className="h-4 w-4" />
           Sign out
         </SignOutButton>
       </div>

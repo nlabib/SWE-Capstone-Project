@@ -29,12 +29,30 @@ import { daysUntil, formatDate, options, VERIFICATION_LABELS } from "@/lib/domai
 import { appUrl } from "@/lib/jobs/format";
 
 function DaysLeft({ days }: { days: number }) {
-  if (days < 0) return <Badge>Passed</Badge>;
+  if (days < 0) return <Badge tone="red">{days === -1 ? "1 day over" : `${-days} days over`}</Badge>;
   const tone = days <= 7 ? "red" : days <= 30 ? "amber" : "gray";
   return <Badge tone={tone}>{days === 0 ? "Today" : days === 1 ? "1 day" : `${days} days`}</Badge>;
 }
 
 export const metadata: Metadata = { title: "Deadlines" };
+
+type Group = "overdue" | "week" | "month" | "later" | "done";
+
+const GROUPS: { key: Group; label: string }[] = [
+  { key: "overdue", label: "Overdue" },
+  { key: "week", label: "This week" },
+  { key: "month", label: "Next 30 days" },
+  { key: "later", label: "Later" },
+  { key: "done", label: "Done" },
+];
+
+function groupOf(days: number, done: boolean): Group {
+  if (done) return "done";
+  if (days < 0) return "overdue";
+  if (days <= 7) return "week";
+  if (days <= 30) return "month";
+  return "later";
+}
 
 /** Where calendar apps reach this site: APP_URL, else the address this page was opened on. */
 async function siteOrigin() {
@@ -49,9 +67,11 @@ async function siteOrigin() {
 export default async function DeadlinesPage({ searchParams }: PageProps<"/deadlines">) {
   await connection(); // days remaining depend on today's date
   const user = await requireUser();
-  const showPast = (await searchParams).past === "1";
+  const params = await searchParams;
+  const showPast = params.past === "1";
+  const centerParam = Array.isArray(params.center) ? params.center[0] : params.center;
   const [deadlines, editions, types, centers, alerts, recentAlerts, feed, origin] = await Promise.all([
-    listDeadlines({ upcomingOnly: !showPast }),
+    listDeadlines({ upcomingOnly: !showPast, includeOverdue: true }),
     listEditionOptions(),
     listDeadlineTypes(),
     listCenters(),
@@ -60,6 +80,21 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
     getMyCalendarFeed(),
     siteOrigin(),
   ]);
+  // Deadlines with no center apply to every center, so they stay in a filtered list.
+  const center = centers.find((c) => c.code === centerParam)?.code;
+  const shown = center ? deadlines.filter((d) => !d.center || d.center === center) : deadlines;
+  const grouped = GROUPS.map((g) => ({
+    ...g,
+    items: shown.filter((d) => groupOf(daysUntil(d.dueDate), !!d.completedAt) === g.key),
+  })).filter((g) => g.items.length > 0);
+  const href = (next: { past?: boolean; center?: string }) => {
+    const q = new URLSearchParams();
+    if (next.past ?? showPast) q.set("past", "1");
+    const c = "center" in next ? next.center : center;
+    if (c) q.set("center", c);
+    const qs = q.toString();
+    return qs ? `/deadlines?${qs}` : "/deadlines";
+  };
   const deadlineAlerts = alerts.filter((a) => a.kind !== "new_conference");
   const feedUrl = (scope: string) => (feed ? `${origin}/api/calendar/${feed.token}?scope=${encodeURIComponent(scope)}` : "");
 
@@ -86,23 +121,57 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
         <Card
           title="Edition deadlines"
           aside={
-            <nav aria-label="Which deadlines" className="flex rounded-lg border border-line bg-zinc-50 p-0.5">
-              <Link href="/deadlines" className={pill(!showPast)} aria-current={!showPast ? "true" : undefined}>
-                Upcoming
-              </Link>
-              <Link href="/deadlines?past=1" className={pill(showPast)} aria-current={showPast ? "true" : undefined}>
-                All
-              </Link>
-            </nav>
+            <div className="flex flex-wrap items-center gap-2">
+              <nav aria-label="Center" className="flex rounded-lg border border-line bg-zinc-50 p-0.5">
+                {[{ code: undefined, label: "All centers" }, ...centers.map((c) => ({ code: c.code, label: c.code }))].map((c) => (
+                  <Link
+                    key={c.label}
+                    href={href({ center: c.code })}
+                    className={pill(center === c.code)}
+                    aria-current={center === c.code ? "true" : undefined}
+                  >
+                    {c.label}
+                  </Link>
+                ))}
+              </nav>
+              <nav aria-label="Which deadlines" className="flex rounded-lg border border-line bg-zinc-50 p-0.5">
+                <Link href={href({ past: false })} className={pill(!showPast)} aria-current={!showPast ? "true" : undefined}>
+                  Upcoming
+                </Link>
+                <Link href={href({ past: true })} className={pill(showPast)} aria-current={showPast ? "true" : undefined}>
+                  All
+                </Link>
+              </nav>
+            </div>
           }
         >
-          {deadlines.length === 0 ? (
-            <EmptyState icon="calendar" title={showPast ? "No deadlines recorded" : "No upcoming deadlines"}>
-              {canEdit ? "Add one with the form on this page." : "Deadlines appear here once an admin records them."}
+          {shown.length === 0 ? (
+            <EmptyState
+              icon="calendar"
+              title={`${showPast ? "No deadlines recorded" : "No upcoming deadlines"}${center ? ` for ${center}` : ""}`}
+            >
+              {center ? (
+                <Link href={href({ center: undefined })} className="font-medium text-blue-700 hover:underline">
+                  Show every center
+                </Link>
+              ) : canEdit ? (
+                "Add one with the form on this page."
+              ) : (
+                "Deadlines appear here once an admin records them."
+              )}
             </EmptyState>
           ) : (
-            <Table head={["Deadline", "Date", "Time left", "Center", "Verification"]} minWidth={600}>
-              {deadlines.map((d) => (
+            <Table head={["Deadline", "Date", "Time left", "Center", "Verification"]} minWidth={600} stack>
+              {grouped.map((g) => [
+                <tr key={g.key} className="bg-zinc-50/80 hover:bg-zinc-50/80">
+                  <td colSpan={5} className="px-5 py-2 text-xs font-semibold tracking-wide text-ink uppercase">
+                    {g.label}{" "}
+                    <span className="font-medium text-muted">
+                      · {g.items.length}
+                    </span>
+                  </td>
+                </tr>,
+                ...g.items.map((d) => (
                 <tr key={d.id}>
                   <Td>
                     <span className="block font-medium text-ink">{d.type}</span>
@@ -133,7 +202,8 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
                     <VerificationBadge status={d.verification} />
                   </Td>
                 </tr>
-              ))}
+                )),
+              ])}
             </Table>
           )}
         </Card>
