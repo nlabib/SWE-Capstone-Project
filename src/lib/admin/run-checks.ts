@@ -90,7 +90,9 @@ async function databaseGroup(db: Client): Promise<CheckGroup> {
     });
   } else {
     try {
-      const { error } = await admin.from("profiles").select("id", { count: "exact", head: true });
+      // Listing auth users needs the service role itself; a publishable key
+      // pasted here by mistake would still read tables, filtered by RLS.
+      const { error } = await admin.auth.admin.listUsers({ page: 1, perPage: 1 });
       checks.push({
         id: "db-service-role",
         title: "Service role key accepted",
@@ -100,7 +102,7 @@ async function databaseGroup(db: Client): Promise<CheckGroup> {
           : "The database accepts SUPABASE_SERVICE_ROLE_KEY.",
         fix: error
           ? [
-              "Copy the secret (service_role) key again from Supabase > Project Settings > API Keys; it may have been rotated or pasted with a space.",
+              "Copy the secret (service_role) key again from Supabase > Project Settings > API Keys. It may have been rotated, pasted with a space, or be the publishable key by mistake.",
               ...vercelSteps("SUPABASE_SERVICE_ROLE_KEY").slice(1),
             ]
           : undefined,

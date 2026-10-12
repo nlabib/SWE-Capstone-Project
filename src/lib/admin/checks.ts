@@ -346,6 +346,8 @@ export function jobCheck(
       fix: ["Press Run now on Alerts & report emails and watch for an error.", "If it keeps stopping, check the function logs in Vercel > Logs."],
       link,
     };
+  if (last?.status === "running")
+    return { id, title: label, status: "warn", detail: `Running now (started ${ago(last.started_at, now)}). Reload in a minute to see how it ended.`, link };
   if (!ready.cronSecret || !ready.serviceKey) {
     const missing = [!ready.cronSecret && "CRON_SECRET", !ready.serviceKey && "SUPABASE_SERVICE_ROLE_KEY"].filter(Boolean) as string[];
     return {

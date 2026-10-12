@@ -104,6 +104,9 @@ test("job lines judge the newest run", () => {
   assert.match(failed.detail, /boom/);
   assert.equal(jobCheck("deadline_alerts", "Alerts", run({ started_at: "2026-10-09T12:00:00Z" }), ready, now).status, "warn");
   assert.equal(jobCheck("deadline_alerts", "Alerts", run({ status: "running", finished_at: null, started_at: "2026-10-12T14:00:00Z" }), ready, now).status, "fail");
+  const running = jobCheck("deadline_alerts", "Alerts", run({ status: "running", finished_at: null, started_at: "2026-10-12T14:55:00Z" }), ready, now);
+  assert.equal(running.status, "warn");
+  assert.match(running.detail, /Running now/);
   const notReady = jobCheck("deadline_alerts", "Alerts", run({}), { cronSecret: false, serviceKey: true }, now);
   assert.equal(notReady.status, "warn");
   assert.match(notReady.detail, /CRON_SECRET/);
