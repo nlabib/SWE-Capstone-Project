@@ -98,7 +98,7 @@ export default async function AdminPage() {
 
   return (
     <>
-      <PageHeader title="Admin" description="People, the lists everyone picks from, data import, and scheduled emails." />
+      <PageHeader title="Admin" description="People, the lists everyone picks from, data import, scheduled emails and system checks." />
 
       <div className="mb-6 grid gap-4 md:grid-cols-2">
         <Tool
@@ -113,10 +113,16 @@ export default async function AdminPage() {
         <Tool href="/admin/import" icon="upload" title="Import legacy list" text="Load the CAC spreadsheet into the catalog." />
         <Tool href="/admin/settings" icon="settings" title="Criteria & alerts" text="Selection criteria and weights, alert reminder windows." />
         <Tool href="/admin/audit" icon="history" title="Change history" text="Who added, changed or removed key records, and when." />
+        <Tool
+          href="/admin/checks"
+          icon="checkCircle"
+          title="System checks"
+          text="Test the database, keys, email, AI, scheduled jobs and calendar feed, with fixes."
+        />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="System status">
+        <Card title="System status" aside={<CardLink href="/admin/checks">Run all checks</CardLink>}>
           <ul className="divide-y divide-line text-sm">
             <StatusItem
               ok={supabase.ok}
