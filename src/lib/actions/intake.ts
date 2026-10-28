@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/auth/roles";
 import { requirePermission } from "@/lib/auth/session";
+import { LISTING_PAGE_MESSAGE, listingSiteOf } from "@/lib/discovery/sources";
 import { approveCandidates, closeUnchanged, IntakeProblem, pullCandidates } from "@/lib/intake/pipeline";
 import { Constants, type Json } from "@/lib/supabase/database.types";
 import { createClient } from "@/lib/supabase/server";
@@ -18,6 +19,7 @@ export async function submitConferenceUrl(_: FormState, form: FormData): Promise
     const user = await requirePermission("conference:recommend");
     const submitted = url(form, "url");
     if (!submitted) throw new FormError("Paste the conference's official web address.");
+    if (listingSiteOf(submitted)) throw new FormError(LISTING_PAGE_MESSAGE);
     const supabase = await createClient();
     const { data, error } = await supabase
       .from("intake_submissions")
@@ -48,6 +50,7 @@ export async function queueSearchResult(_: FormState, form: FormData): Promise<F
     await requirePermission("conference:recommend");
     const submitted = url(form, "url");
     if (!submitted) throw new FormError("Missing the result's web address.");
+    if (listingSiteOf(submitted)) throw new FormError(LISTING_PAGE_MESSAGE);
     let criteria: Record<string, unknown> = {};
     try {
       const raw = String(form.get("criteria") ?? "{}");
