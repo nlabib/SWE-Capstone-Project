@@ -6,7 +6,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, EmptyState } from "@/components/ui/card";
 import { Checkbox, Field, Input, Select } from "@/components/ui/form";
 import { Icon } from "@/components/ui/icon";
-import { Table, Td } from "@/components/ui/table";
+import { Table, Td, type HeadCell } from "@/components/ui/table";
 import { can } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/session";
 import { listCenters, listSearchableConferences, listThemes } from "@/lib/data";
@@ -19,14 +19,73 @@ import {
   PUBLICATION_TYPE_LABELS,
   QUALITY_TIER_LABELS,
 } from "@/lib/domain";
-import { hasEditionFilters, matchConference, parseSearch } from "@/lib/search";
+import {
+  hasEditionFilters,
+  isDefaultSort,
+  matchConference,
+  nextSort,
+  parseSearch,
+  parseSort,
+  sortResults,
+  type CatalogSort,
+  type CatalogSortKey,
+} from "@/lib/search";
 
 export const metadata: Metadata = { title: "Catalog" };
+
+type Params = Record<string, string | string[] | undefined>;
+
+const SORT_LABELS: Record<CatalogSortKey, string> = {
+  name: "Conference",
+  date: "Edition date",
+  fee: "Fee from",
+  status: "Status",
+};
+
+/** /catalog with the current filters kept and the given sort applied. */
+function catalogHref(params: Params, sort: CatalogSort | null) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (k === "sort" || k === "dir" || v == null) continue;
+    for (const one of Array.isArray(v) ? v : [v]) qs.append(k, one);
+  }
+  if (sort && !isDefaultSort(sort)) {
+    qs.set("sort", sort.key);
+    qs.set("dir", sort.dir);
+  }
+  const s = qs.toString();
+  return s ? `/catalog?${s}` : "/catalog";
+}
+
+/** A clickable column heading: clicking again reverses the order. */
+function sortHead(params: Params, current: CatalogSort, key: CatalogSortKey): HeadCell {
+  const label = SORT_LABELS[key];
+  const active = current.key === key;
+  const next = nextSort(current, key);
+  return {
+    label,
+    sort: active ? (current.dir === "asc" ? "ascending" : "descending") : "none",
+    content: (
+      <Link
+        href={catalogHref(params, next)}
+        className={`-mx-1 inline-flex items-center gap-1 rounded px-1 hover:text-ink focus-visible:outline-2 focus-visible:outline-blue-600 ${active ? "text-ink" : ""}`}
+      >
+        {label}
+        <Icon
+          name={active ? (current.dir === "asc" ? "arrowUp" : "arrowDown") : "chevronsUpDown"}
+          className={`h-3.5 w-3.5 ${active ? "" : "opacity-40"}`}
+        />
+        <span className="sr-only">, sort {next.dir === "asc" ? "ascending" : "descending"}</span>
+      </Link>
+    ),
+  };
+}
 
 export default async function CatalogPage({ searchParams }: PageProps<"/catalog">) {
   const user = await requireUser();
   const params = await searchParams;
   const search = parseSearch(params);
+  const sort = parseSort(params);
   const includeInactive = params.inactive === "1";
 
   const [conferences, centers, themes] = await Promise.all([
@@ -34,9 +93,10 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
     listCenters(),
     listThemes(),
   ]);
-  const results = conferences
-    .map((c) => ({ c, ...matchConference(c, search) }))
-    .filter((r) => r.match);
+  const results = sortResults(
+    conferences.map((c) => ({ c, ...matchConference(c, search) })).filter((r) => r.match),
+    sort,
+  );
 
   const advanced = hasEditionFilters(search) || !!(search.theme || search.minTier || search.status || search.includeBlacklisted);
   const filtered = advanced || !!(search.q || search.center || includeInactive);
@@ -70,6 +130,12 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
 
       <Card>
         <form role="search" action="/catalog" className="mb-4 space-y-3">
+          {!isDefaultSort(sort) && (
+            <>
+              <input type="hidden" name="sort" value={sort.key} />
+              <input type="hidden" name="dir" value={sort.dir} />
+            </>
+          )}
           <div className="flex flex-col gap-2 sm:flex-row">
             <label className="relative flex-1">
               <span className="sr-only">Search by name, acronym or keyword</span>
@@ -149,16 +215,39 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
             {hasEditionFilters(search) && " (showing the edition that matched)"}
           </span>
           {filtered && (
-            <Link href="/catalog" className="flex items-center gap-1 font-medium text-blue-700 hover:underline">
+            <Link href={catalogHref({}, sort)} className="flex items-center gap-1 font-medium text-blue-700 hover:underline">
               <Icon name="close" className="h-3.5 w-3.5" />
               Clear filters
             </Link>
           )}
         </div>
 
+        {results.length > 1 && (
+          // Column headings are hidden in the stacked phone layout, so phones
+          // get the same sort choices as a row of links.
+          <nav aria-label="Sort conferences" className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm sm:hidden">
+            <span className="text-muted">Sort:</span>
+            {(Object.keys(SORT_LABELS) as CatalogSortKey[]).map((key) => {
+              const active = sort.key === key;
+              return (
+                <Link
+                  key={key}
+                  href={catalogHref(params, nextSort(sort, key))}
+                  aria-current={active ? "true" : undefined}
+                  className={`inline-flex items-center gap-0.5 ${active ? "font-medium text-ink" : "text-blue-700 hover:underline"}`}
+                >
+                  {SORT_LABELS[key]}
+                  {active && <Icon name={sort.dir === "asc" ? "arrowUp" : "arrowDown"} className="h-3.5 w-3.5" />}
+                  {active && <span className="sr-only">{sort.dir === "asc" ? "(ascending)" : "(descending)"}</span>}
+                </Link>
+              );
+            })}
+          </nav>
+        )}
+
         {results.length === 0 ? (
           filtered ? (
-            <EmptyState icon="search" title="No conferences match these filters" action={<ButtonLink href="/catalog">Clear filters</ButtonLink>}>
+            <EmptyState icon="search" title="No conferences match these filters" action={<ButtonLink href={catalogHref({}, sort)}>Clear filters</ButtonLink>}>
               Try fewer filters, or a shorter search.
             </EmptyState>
           ) : (
@@ -178,7 +267,19 @@ export default async function CatalogPage({ searchParams }: PageProps<"/catalog"
             </EmptyState>
           )
         ) : (
-          <Table head={["Conference", "Centers", "Themes", "Edition", "Fee from", "Indexing", "Status"]} minWidth={900} stack>
+          <Table
+            head={[
+              sortHead(params, sort, "name"),
+              "Centers",
+              "Themes",
+              sortHead(params, sort, "date"),
+              sortHead(params, sort, "fee"),
+              "Indexing",
+              sortHead(params, sort, "status"),
+            ]}
+            minWidth={900}
+            stack
+          >
             {results.map(({ c, edition }) => (
               <tr key={c.id}>
                 <Td>

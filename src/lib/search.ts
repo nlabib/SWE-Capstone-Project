@@ -124,6 +124,94 @@ export function editionMatches(e: SearchEdition, s: CatalogSearch): boolean {
   return true;
 }
 
+// Catalog sorting (SCRUM-99). The sort lives in the URL next to the filters
+// (?sort=fee&dir=desc) so a sorted, filtered list can be bookmarked or shared.
+
+export type CatalogSortKey = "name" | "date" | "fee" | "status";
+export type SortDir = "asc" | "desc";
+export interface CatalogSort {
+  key: CatalogSortKey;
+  dir: SortDir;
+}
+
+export const DEFAULT_SORT: CatalogSort = { key: "name", dir: "asc" };
+const SORT_KEYS: CatalogSortKey[] = ["name", "date", "fee", "status"];
+
+/** Lifecycle order, so "Proposed" sorts first and "Blacklisted" last. */
+const STATUS_ORDER: Record<ConferenceStatus, number> = {
+  proposed: 0,
+  verified: 1,
+  approved: 2,
+  completed: 3,
+  blacklisted: 4,
+};
+
+/** Read ?sort and ?dir, falling back to name A–Z for anything unknown. */
+export function parseSort(params: Record<string, string | string[] | undefined>): CatalogSort {
+  const one = (k: string) => {
+    const v = params[k];
+    return Array.isArray(v) ? v[0] : v;
+  };
+  const key = one("sort") as CatalogSortKey | undefined;
+  if (!key || !SORT_KEYS.includes(key)) return DEFAULT_SORT;
+  return { key, dir: one("dir") === "desc" ? "desc" : "asc" };
+}
+
+export function isDefaultSort(s: CatalogSort) {
+  return s.key === DEFAULT_SORT.key && s.dir === DEFAULT_SORT.dir;
+}
+
+/** The sort a header link should apply: the same column again flips direction. */
+export function nextSort(current: CatalogSort, key: CatalogSortKey): CatalogSort {
+  if (current.key === key) return { key, dir: current.dir === "asc" ? "desc" : "asc" };
+  return { key, dir: "asc" };
+}
+
+interface SortableRow {
+  c: { name: string; status: ConferenceStatus };
+  edition: { year: number; startDate: string | null; minFee: number | null } | null;
+}
+
+/** An edition with a year but no dates yet sorts after the dated ones in that year. */
+function dateKey(e: SortableRow["edition"]): string | null {
+  if (!e) return null;
+  return e.startDate ?? `${e.year}-~`;
+}
+
+/**
+ * Sort catalog rows. Rows with no value for the column (no edition, no fee)
+ * always go last whichever way the column is sorted; ties fall back to name.
+ */
+export function sortResults<R extends SortableRow>(rows: R[], sort: CatalogSort): R[] {
+  const byName = (a: R, b: R) => a.c.name.localeCompare(b.c.name, undefined, { sensitivity: "base" });
+  const value = (r: R): string | number | null => {
+    switch (sort.key) {
+      case "date":
+        return dateKey(r.edition);
+      case "fee":
+        return r.edition?.minFee ?? null;
+      case "status":
+        return STATUS_ORDER[r.c.status];
+      default:
+        return null;
+    }
+  };
+  const sign = sort.dir === "desc" ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    if (sort.key === "name") return sign * byName(a, b);
+    const va = value(a);
+    const vb = value(b);
+    if (va == null || vb == null) {
+      if (va == null && vb == null) return byName(a, b);
+      return va == null ? 1 : -1;
+    }
+    // Plain < > on purpose: ISO dates sort correctly by code point, and so
+    // does the "~" marker for undated editions, which localeCompare would not.
+    const cmp = va < vb ? -1 : va > vb ? 1 : 0;
+    return cmp !== 0 ? sign * cmp : byName(a, b);
+  });
+}
+
 /**
  * Whether a conference passes the search, and which edition matched the
  * edition-level filters (the latest matching one).
