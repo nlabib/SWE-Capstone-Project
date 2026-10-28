@@ -1,4 +1,5 @@
 import { findDuplicates, type DuplicateMatch, type ExistingConference } from "@/lib/duplicates";
+import { listingSiteOf, listingSitesFilter } from "./sources";
 
 // Theme-based discovery (FR-06, SCRUM-39). One web search per request,
 // capped at MAX_RESULTS, built from the topic, year, place, industry and
@@ -18,6 +19,8 @@ export interface DiscoveryCriteria {
   industry: string | null;
   /** Center code, e.g. "CAC". Recorded with the submission, not searched for. */
   center: string | null;
+  /** Search only the sponsor's recommended listing sites (see sources.ts). */
+  listingsOnly: boolean;
 }
 
 const clean = (v: string | null | undefined, max = 80) => {
@@ -39,6 +42,7 @@ export function criteriaFromParams(params: Record<string, string | string[] | un
     location: clean(one("where")),
     industry: clean(one("industry")),
     center: clean(one("center"), 12),
+    listingsOnly: one("src") === "listings",
   };
 }
 
@@ -48,7 +52,9 @@ export function hasSearchTerms(c: DiscoveryCriteria) {
 }
 
 export function buildDiscoveryQuery(c: DiscoveryCriteria): string {
-  return [c.theme, c.keywords, c.industry, "conference", c.year, c.location, "call for papers"]
+  // Listing pages rarely say "call for papers", so that phrase would hide them.
+  const tail = c.listingsOnly ? listingSitesFilter() : "call for papers";
+  return [c.theme, c.keywords, c.industry, "conference", c.year, c.location, tail]
     .filter((v) => v != null && v !== "")
     .join(" ");
 }
@@ -160,6 +166,8 @@ export interface MarkedHit extends SearchHit {
   matches: DuplicateMatch[];
   /** Already waiting in the review queue. */
   queued: boolean;
+  /** A listing site's page rather than the conference's own site. */
+  listingSite: string | null;
 }
 
 /** Flag hits that are already in the catalog or the review queue. */
@@ -170,6 +178,7 @@ export function markHits(hits: SearchHit[], catalog: ExistingConference[], queue
     // Only the website is compared: result titles are page titles, not names.
     matches: findDuplicates({ name: "", website: h.url }, catalog),
     queued: queued.has(normalizeUrl(h.url)),
+    listingSite: listingSiteOf(h.url),
   }));
 }
 

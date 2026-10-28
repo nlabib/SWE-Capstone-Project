@@ -25,6 +25,7 @@ import {
   type MarkedHit,
   type SearchResult,
 } from "@/lib/discovery/search";
+import { LISTING_SOURCES } from "@/lib/discovery/sources";
 import { formatDate } from "@/lib/domain";
 
 export const metadata: Metadata = { title: "Discover" };
@@ -157,6 +158,16 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
             <Field label="For center">
               <Select name="center" defaultValue={criteria.center ?? ""} placeholder="Any" options={centers.map((c) => ({ value: c.code, label: c.code }))} />
             </Field>
+            <label className="flex cursor-pointer items-center gap-2 text-sm text-ink sm:col-span-2 lg:col-span-full lg:row-start-2">
+              <input
+                type="checkbox"
+                name="src"
+                value="listings"
+                defaultChecked={criteria.listingsOnly}
+                className="h-4 w-4 shrink-0 rounded border-zinc-300 accent-ink"
+              />
+              Only search the recommended listing sites below
+            </label>
             <div className="pb-0.5">
               <Button type="submit" variant="primary">
                 <Icon name="search" className="h-4 w-4" />
@@ -191,6 +202,12 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
                           </a>
                           <span className="block text-xs break-all text-muted">{hostOf(h.url)}</span>
                           {h.snippet && <p className="mt-1 text-muted">{h.snippet}</p>}
+                          {h.listingSite && (
+                            <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted">
+                              <Badge tone="purple">Listing page</Badge>
+                              Open it, find the conference&apos;s own website, and paste that into &ldquo;Check a conference by its website&rdquo; above.
+                            </p>
+                          )}
                           {h.matches.length > 0 && (
                             <p className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                               <Badge tone="blue">In catalog</Badge>
@@ -206,7 +223,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
                             </p>
                           )}
                         </div>
-                        {h.queued ? (
+                        {h.listingSite ? null : h.queued ? (
                           <Badge tone="amber">In review queue</Badge>
                         ) : (
                           <ActionForm action={queueSearchResult} submitLabel="Send to review" pendingLabel="Sending…" variant="secondary" className="shrink-0 sm:max-w-48">
@@ -240,6 +257,33 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
               )}
             </div>
           )}
+
+          <div className="mt-5 border-t border-line pt-4">
+            <h3 className="text-sm font-semibold text-ink">Recommended listing sites</h3>
+            <p className="mt-1 text-sm text-muted">
+              Conference lists our sponsor recommends browsing. A listing is a lead, not proof: open the event, follow it to the
+              conference&apos;s own website, and submit that address so a reviewer can check it.
+            </p>
+            <ul className="mt-3 grid gap-3 sm:grid-cols-3">
+              {LISTING_SOURCES.map((src) => (
+                <li key={src.host} className="rounded-lg border border-line p-3 text-sm">
+                  <p className="font-medium text-ink">{src.name}</p>
+                  <p className="mt-0.5 text-xs text-muted">{src.note}</p>
+                  <ul className="mt-2 space-y-1">
+                    {src.pages.map((pg) => (
+                      <li key={pg.href}>
+                        <a href={pg.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline">
+                          {pg.label}
+                          <Icon name="external" className="h-3.5 w-3.5" />
+                          <span className="sr-only">(opens in a new tab)</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
+            </ul>
+          </div>
         </Card>
       )}
 

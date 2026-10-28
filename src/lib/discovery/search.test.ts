@@ -15,7 +15,7 @@ import {
 
 test("criteria come from the query string, with junk dropped (SCRUM-39)", () => {
   const c = criteriaFromParams({ theme: " Software  Engineering ", q: "testing", year: "2027", where: "Europe", industry: ["health", "x"], center: "CAC" });
-  assert.deepEqual(c, { theme: "Software Engineering", keywords: "testing", year: 2027, location: "Europe", industry: "health", center: "CAC" });
+  assert.deepEqual(c, { theme: "Software Engineering", keywords: "testing", year: 2027, location: "Europe", industry: "health", center: "CAC", listingsOnly: false });
   assert.equal(criteriaFromParams({ year: "27" }).year, null);
   assert.equal(hasSearchTerms(criteriaFromParams({ center: "CAC", year: "2027" })), false);
   assert.equal(buildDiscoveryQuery(c), "Software Engineering testing health conference 2027 Europe call for papers");
