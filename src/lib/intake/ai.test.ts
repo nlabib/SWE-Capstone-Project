@@ -227,6 +227,10 @@ test("a busy or unavailable model falls through to the next one, a bad key does 
   assert.deepEqual(ok, { status: "ok", answers: [] });
   assert.deepEqual(tried, ["a/one", "b/two"]);
   tried.length = 0;
+  const retired = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher((m) => (m === "a/one" ? 410 : 200))).extract(request());
+  assert.deepEqual(retired, { status: "ok", answers: [] });
+  assert.deepEqual(tried, ["a/one", "b/two"]);
+  tried.length = 0;
   const denied = await new NvidiaExtractor("k", ["a/one", "b/two"], fetcher(() => 401)).extract(request());
   assert.equal(denied.status, "failed");
   assert.deepEqual(tried, ["a/one"]);

@@ -189,10 +189,18 @@ function readAnswers(parsed: unknown): AiAnswer[] {
 export const NVIDIA_BASE_URL = "https://integrate.api.nvidia.com/v1";
 /**
  * Free endpoints on build.nvidia.com, tried in order: the next one is used
- * when a model is busy, missing or not enabled for the key. Nemotron 3.5
- * Lightning is fast with thinking off; Kimi K3 is stronger but always thinks.
+ * when a model is busy, missing, retired or not enabled for the key. Picked
+ * on 2026-11-06 by running the real extraction prompt on two conference pages
+ * against every chat model the key could reach: Nemotron 3 Ultra was the most
+ * accurate of the fast ones (about 20 s a page, thinking off), Gemma 4 31B was
+ * as accurate but twice as slow, and Nemotron 3.5 Lightning is quick but
+ * missed about a third of the fields. Kimi K3 has been retired (HTTP 410).
  */
-export const NVIDIA_DEFAULT_MODELS = ["nvidia/nemotron-3.5-lightning-30b-a3b", "moonshotai/kimi-k3"];
+export const NVIDIA_DEFAULT_MODELS = [
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "google/gemma-4-31b-it",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+];
 
 const NVIDIA_FORMAT = `
 
@@ -263,6 +271,7 @@ export class NvidiaExtractor implements AiExtractor {
       if (res.status === 401) return failed("The AI API key was refused. Check NVIDIA_API_KEY.", false);
       if (res.status === 403) return failed(`The NVIDIA key can't use "${model}" yet. Open the model on build.nvidia.com and click "Get API Key" for it.`);
       if (res.status === 404) return failed(`The AI model "${model}" wasn't found. Check AI_EXTRACTION_MODEL.`);
+      if (res.status === 410) return failed(`The AI model "${model}" has been retired by NVIDIA. Remove it from AI_EXTRACTION_MODEL.`);
       if (res.status === 429) return failed("The AI service is busy. Try again in a minute.");
       if (!res.ok) return failed(`The AI service returned an error (${res.status}).`);
       const body = (await res.json()) as { choices?: { finish_reason?: string; message?: { content?: string | null } }[] };
