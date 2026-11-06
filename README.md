@@ -71,7 +71,7 @@ Reviewers (admin, research office, coordinator) approve on `/discover/review/<id
 
 ## Deployment
 
-Pushes to `main` deploy to production on Vercel; other branches get preview deployments. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Vercel project's environment variables. Never commit `.env.local` or the Supabase service role key.
+Pushes to `main` deploy to production on Vercel; other branches get preview deployments. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Vercel project's environment variables. Never commit `.env.local` or the Supabase service role key. The project is on Vercel's Hobby plan, which only deploys commits authored by the account owner: commit under the owner's GitHub identity, or the deployment is blocked ("Hobby teams do not support collaboration") and has to be redeployed from the Vercel dashboard.
 
 ## Scheduled jobs: deadline alerts, director reports and site rechecks
 
