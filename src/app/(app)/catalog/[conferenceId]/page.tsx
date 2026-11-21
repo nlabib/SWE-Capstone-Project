@@ -313,7 +313,7 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
       )}
 
       <div className="grid gap-4 xl:grid-cols-[1fr_1.4fr]">
-        <Card title="Profile">
+        <Card title="Profile" className="xl:self-start">
           <dl className="grid gap-4 sm:grid-cols-2">
             <Detail label="Acronym" value={c.acronym} />
             <Detail label="Organizer" value={c.organizer} />
@@ -408,22 +408,6 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
           </dl>
           {c.description && <p className="mt-4 text-sm text-muted">{c.description}</p>}
           {c.notes && <p className="mt-2 text-sm text-muted">Notes: {c.notes}</p>}
-        </Card>
-
-        <Card
-          title="Quality and verification"
-          description="Warnings are automatic. The research office records the verification checklist."
-          className="xl:col-span-2"
-        >
-          <div className="grid gap-6 lg:grid-cols-[1fr_1.3fr]">
-            <WarningList warnings={warnings} />
-            <QualityChecklist
-              conferenceId={c.id}
-              status={c.status}
-              check={extras.check && { ...extras.check, reviewer }}
-              canVerify={can(user.role, "quality:verify")}
-            />
-          </div>
         </Card>
 
         <Card
@@ -549,6 +533,22 @@ export default async function ConferencePage({ params }: PageProps<"/catalog/[co
             <EditionForm action={createEdition.bind(null, c.id)} submitLabel="Add edition" />
           </Disclosure>
         )}
+
+        <Card
+          title="Quality and verification"
+          description="Warnings are automatic. The research office records the verification checklist."
+          className="xl:col-span-2"
+        >
+          <div className="space-y-5">
+            <WarningList warnings={warnings} />
+            <QualityChecklist
+              conferenceId={c.id}
+              status={c.status}
+              check={extras.check && { ...extras.check, reviewer }}
+              canVerify={can(user.role, "quality:verify")}
+            />
+          </div>
+        </Card>
 
         <Card title="Deadlines" aside={<CardLink href="/deadlines">{canEdit ? "Add or view all" : "All deadlines"}</CardLink>}>
           {deadlines.length === 0 ? (

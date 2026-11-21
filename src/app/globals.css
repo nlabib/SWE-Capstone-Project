@@ -76,6 +76,11 @@ body {
     padding: 0.25rem 0;
     white-space: normal;
   }
+  /* Long status labels wrap inside their half-width cell instead of
+     running past the card edge. */
+  .table-stack td [data-badge] {
+    white-space: normal;
+  }
   .table-stack td:empty {
     display: none;
   }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { QuickSearchButton } from "@/components/shell/quick-search";
 import { Icon } from "@/components/ui/icon";
 import { configurationNav, currentNavItem, isActive, workspaceNav, type NavItem } from "@/lib/nav";
 
@@ -120,6 +121,7 @@ export function Sidebar({
           <span className="sr-only">Open menu</span>
         </button>
         <span className="truncate text-sm font-semibold">{current?.label ?? "CCSE Conferences"}</span>
+        <QuickSearchButton variant="topbar" />
       </div>
 
       {/* Drawer backdrop */}
@@ -148,6 +150,9 @@ export function Sidebar({
               <Icon name="close" className="h-5 w-5" />
               <span className="sr-only">Close menu</span>
             </button>
+          </div>
+          <div className="px-3 pb-3">
+            <QuickSearchButton />
           </div>
           {nav}
           <div className="border-t border-white/10 p-3">{account}</div>

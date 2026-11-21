@@ -22,12 +22,22 @@ const LIFECYCLE: { label: string; href: string }[] = [
 ];
 
 function DaysChip({ days }: { days: number }) {
-  const tone = days <= 7 ? "bg-red-600 text-white" : days <= 30 ? "bg-gold text-ink" : "bg-ink text-white";
+  const late = days < 0;
+  const tone = late
+    ? "bg-red-50 text-red-700 ring-1 ring-inset ring-red-600/30"
+    : days <= 7
+      ? "bg-red-600 text-white"
+      : days <= 30
+        ? "bg-gold text-ink"
+        : "bg-ink text-white";
+  const n = Math.abs(days);
   return (
     <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-lg text-center leading-none ${tone}`}>
       <span>
-        <span className="block text-base font-bold">{days === 0 ? "!" : days}</span>
-        <span className="text-[9px] font-semibold uppercase tracking-wider opacity-80">{days === 0 ? "today" : days === 1 ? "day" : "days"}</span>
+        <span className="block text-base font-bold">{days === 0 ? "!" : n}</span>
+        <span className="text-[9px] font-semibold uppercase tracking-wider opacity-80">
+          {days === 0 ? "today" : late ? "late" : n === 1 ? "day" : "days"}
+        </span>
       </span>
     </span>
   );
@@ -42,14 +52,16 @@ export default async function DashboardPage() {
   const [counts, attention, allDeadlines, subscriptions] = await Promise.all([
     getDashboardCounts(),
     listEditionsNeedingAttention(),
-    listDeadlines({ upcomingOnly: true }),
+    // Overdue deadlines nobody marked done are the most urgent, so keep them.
+    listDeadlines({ upcomingOnly: true, includeOverdue: true }),
     isAdmin ? listReportSubscriptions() : Promise.resolve([]),
   ]);
   // Done and rejected deadlines aren't approaching work.
   const deadlines = allDeadlines.filter((d) => !d.completedAt && d.verification !== "rejected");
   const firstName = user.fullName?.split(/\s+/)[0];
   const needsReview = counts.needsVerification + counts.pendingSubmissions;
-  const soon = deadlines.filter((d) => daysUntil(d.dueDate) <= 14).length;
+  const overdue = deadlines.filter((d) => daysUntil(d.dueDate) < 0).length;
+  const soon = deadlines.filter((d) => daysUntil(d.dueDate) <= 14).length - overdue;
 
   return (
     <>
@@ -90,10 +102,15 @@ export default async function DashboardPage() {
         <Stat
           label="Upcoming deadlines"
           value={counts.upcomingDeadlines}
-          note={soon > 0 ? `${soon} in the next 2 weeks` : "None in the next 2 weeks"}
+          note={[
+            overdue > 0 && `${overdue} overdue`,
+            soon > 0 ? `${soon} in the next 2 weeks` : "None in the next 2 weeks",
+          ]
+            .filter(Boolean)
+            .join(" · ")}
           icon="clock"
           href="/deadlines"
-          highlight={soon > 0}
+          highlight={soon > 0 || overdue > 0}
         />
         {isAdmin ? (
           <Stat
@@ -176,7 +193,10 @@ export default async function DashboardPage() {
           )}
         </Card>
 
-        <Card title="Approaching deadlines" aside={<CardLink href="/deadlines">All deadlines</CardLink>}>
+        <Card
+          title="Approaching deadlines"
+          description={overdue > 0 ? `${overdue} past due and not marked done yet.` : undefined}
+          aside={<CardLink href="/deadlines">All deadlines</CardLink>}>
           {deadlines.length === 0 ? (
             <EmptyState icon="calendar" title="No upcoming deadlines">
               Deadlines added to conference editions appear here with a countdown.
@@ -191,7 +211,7 @@ export default async function DashboardPage() {
                       <span className="block truncate font-medium text-ink">
                         {d.edition} · {d.type}
                       </span>
-                      <span className="text-muted">
+                      <span className={daysUntil(d.dueDate) < 0 ? "text-red-700" : "text-muted"}>
                         {formatDate(d.dueDate)} · {d.center ?? "All centers"}
                       </span>
                     </span>
@@ -207,17 +227,17 @@ export default async function DashboardPage() {
         <h2 id="lifecycle" className="text-sm font-semibold text-ink">
           How a conference moves through the platform
         </h2>
-        <ol className="mt-3 flex flex-wrap items-center gap-2">
+        <ol className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {LIFECYCLE.map((step, i) => (
             <li key={step.label} className="flex items-center gap-2">
               <Link
                 href={step.href}
-                className="flex items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition hover:border-zinc-300 hover:bg-zinc-50"
+                className="flex flex-1 items-center gap-2 rounded-lg border border-line px-3 py-1.5 text-sm text-ink transition hover:border-zinc-300 hover:bg-zinc-50 sm:flex-none"
               >
                 <span className="grid h-5 w-5 place-items-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-600">{i + 1}</span>
                 {step.label}
               </Link>
-              {i < LIFECYCLE.length - 1 && <Icon name="chevronRight" className="h-4 w-4 text-zinc-300" />}
+              {i < LIFECYCLE.length - 1 && <Icon name="chevronRight" className="hidden h-4 w-4 text-zinc-300 sm:block" />}
             </li>
           ))}
         </ol>

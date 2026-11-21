@@ -210,7 +210,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
 
         <div className="min-w-0 space-y-4">
           {canEdit && (
-            <Disclosure title="Add a deadline" description="Registration, submission, travel approval and so on." defaultOpen={deadlines.length === 0}>
+            <Disclosure id="add-deadline" title="Add a deadline" description="Registration, submission, travel approval and so on." defaultOpen={deadlines.length === 0}>
               {editions.length === 0 ? (
                 <EmptyState icon="calendar" title="No editions yet" compact>
                   Add a conference edition in the catalog first.
@@ -239,7 +239,7 @@ export default async function DeadlinesPage({ searchParams }: PageProps<"/deadli
             </Disclosure>
           )}
 
-          <Card title="Add to your calendar" description="Download deadlines and conference dates for Outlook, Google or Apple Calendar.">
+          <Card id="calendar" title="Add to your calendar" description="Download deadlines and conference dates for Outlook, Google or Apple Calendar.">
             <ul className="flex flex-wrap gap-2">
               <li>
                 <ButtonLink href="/deadlines/calendar?scope=mine" size="sm">
