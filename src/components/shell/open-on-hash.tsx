@@ -6,7 +6,7 @@ import { useEffect } from "react";
 // "Add" forms live in collapsed <details> cards (Disclosure). When a link
 // jumps to one, such as "Add edition" → #add-edition, open it so the person
 // lands on the form instead of a closed card.
-function openTarget() {
+export function openHashTarget() {
   const id = decodeURIComponent(window.location.hash.slice(1));
   if (!id) return;
   const el = document.getElementById(id);
@@ -22,7 +22,7 @@ export function OpenOnHash() {
 
   useEffect(() => {
     // After a page loads or a client-side navigation lands.
-    const t = window.setTimeout(openTarget, 0);
+    const t = window.setTimeout(openHashTarget, 0);
     return () => window.clearTimeout(t);
   }, [pathname]);
 
@@ -31,12 +31,12 @@ export function OpenOnHash() {
     // so also check right after any in-page link is clicked.
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.("a[href*='#']");
-      if (a) window.setTimeout(openTarget, 50);
+      if (a) window.setTimeout(openHashTarget, 50);
     };
-    window.addEventListener("hashchange", openTarget);
+    window.addEventListener("hashchange", openHashTarget);
     document.addEventListener("click", onClick);
     return () => {
-      window.removeEventListener("hashchange", openTarget);
+      window.removeEventListener("hashchange", openHashTarget);
       document.removeEventListener("click", onClick);
     };
   }, []);
