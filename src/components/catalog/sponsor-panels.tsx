@@ -92,11 +92,11 @@ export function QualityChecklist({
   }
   return (
     <ActionForm action={saveQualityCheck.bind(null, conferenceId)} submitLabel="Save verification" resetOnSuccess={false} className="space-y-3">
-      <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
         {QUALITY_CHECKS.map(([key, label]) => (
-          <label key={key} className="flex items-center justify-between gap-2 text-sm">
-            <span>{label}</span>
-            <Select name={key} controlSize="sm" className="w-32" defaultValue={check?.[key] ?? "unknown"} options={options(CHECK_RESULT_LABELS)} />
+          <label key={key} className="flex flex-col gap-1 text-sm">
+            <span className="font-medium text-ink">{label}</span>
+            <Select name={key} controlSize="sm" defaultValue={check?.[key] ?? "unknown"} options={options(CHECK_RESULT_LABELS)} />
           </label>
         ))}
       </div>
@@ -243,7 +243,7 @@ export function WhoIsGoing({
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <p className="flex items-center justify-between text-xs text-muted">
+        <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
           Who&apos;s going
           {canRequest && (
             <Link href={`/participation?edition=${editionId}#request`} className="font-medium text-blue-700 hover:underline">
@@ -287,7 +287,7 @@ export function WhoIsGoing({
         )}
       </div>
       <div>
-        <p className="flex items-center justify-between text-xs text-muted">
+        <p className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted">
           Papers
           {canRequest && (
             <Link href={`/papers?edition=${editionId}#add`} className="font-medium text-blue-700 hover:underline">
