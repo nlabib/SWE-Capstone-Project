@@ -78,6 +78,7 @@ export async function submitRecommendation(_: FormState, form: FormData): Promis
     const submitted = url(form, "url");
     const name = text(form, "name");
     if (!submitted && !name) throw new FormError("Enter a conference name, a web address, or both.");
+    if (submitted && listingSiteOf(submitted)) throw new FormError(LISTING_PAGE_MESSAGE);
     const supabase = await createClient();
     const { error } = await supabase.from("intake_submissions").insert({
       kind: "manual_recommendation",

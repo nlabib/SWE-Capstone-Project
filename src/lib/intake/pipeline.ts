@@ -4,6 +4,7 @@ import { AI_NEEDS_KEY, aiCandidates, aiExtractorFromEnv, missingFields, type AiE
 import { extractConferenceInfo, pageText, type Candidate } from "./extract.ts";
 import { fetchConferencePage, FetchRefused } from "./fetch.ts";
 import { dbMessage } from "../forms.ts";
+import { pickByWebsite } from "./domain-match.ts";
 import { fieldDef, InvalidValue, parseReviewedValue, sameValue, writeCheck } from "./review.ts";
 
 // The known-conference intake workflow from SDS 4.4 (SCRUM-35/42/44):
@@ -27,13 +28,21 @@ function must<R extends Response>(r: R): Extract<R, { error: null }>["data"] {
   return r.data as Extract<R, { error: null }>["data"];
 }
 
-/** Find the catalog conference a page belongs to: by domain, acronym, then name. */
+/** Find the catalog conference a page belongs to: by website, acronym, then name. */
 async function matchConference(supabase: Supabase, url: string, candidates: Candidate[], nameHint: string | null) {
   const domain = hostOf(url);
-  const byDomain = must(
-    await supabase.from("conferences").select("id").eq("official_domain", domain).is("deleted_at", null).limit(1),
+  const onHost = must(
+    await supabase
+      .from("conferences")
+      .select("id, official_website")
+      .eq("official_domain", domain)
+      .is("deleted_at", null)
+      .limit(50),
   );
-  if (byDomain[0]) return byDomain[0].id;
+  // The host alone isn't proof: conf.researchr.org, eventbrite and campus
+  // event pages host many unrelated conferences (ICSE 2027 matched CASCON).
+  const byWebsite = pickByWebsite(url, onHost);
+  if (byWebsite) return byWebsite;
   const acronym = candidates.find((c) => c.target === "conferences" && c.field === "acronym")?.value;
   if (typeof acronym === "string") {
     const r = must(await supabase.from("conferences").select("id").ilike("acronym", acronym).is("deleted_at", null).limit(2));
