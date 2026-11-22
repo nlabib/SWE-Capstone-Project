@@ -187,9 +187,9 @@ export default async function AdminPage() {
           title="Alert windows"
           editHref="/admin/settings#alerts"
           items={alerts.map((a) =>
-            a.kind === "deadline"
-              ? `${a.name}: ${[...a.reminder_days].sort((x, y) => y - x).join("/")} days`
-              : `${a.name}: on add${a.is_enabled ? "" : " (off)"}`,
+            a.kind === "new_conference"
+              ? `${a.name}: on add${a.is_enabled ? "" : " (off)"}`
+              : `${a.name}: ${[...a.reminder_days].sort((x, y) => y - x).join("/")} days before${a.is_enabled ? "" : " (off)"}`,
           )}
         />
         <Card title="Selection criteria" className="lg:col-span-2" aside={<CardLink href="/admin/settings#criteria">Edit</CardLink>}>

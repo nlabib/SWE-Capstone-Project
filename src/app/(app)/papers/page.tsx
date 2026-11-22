@@ -97,7 +97,7 @@ export default async function PapersPage({ searchParams }: PageProps<"/papers">)
                     Centers <span className="text-red-600" aria-hidden>*</span>
                   </legend>
                   <Checkboxes name="centers" options={centers.map((c) => ({ value: c.id, label: c.code }))} />
-                  <span className="mt-1 block text-xs text-muted">Tick both for a joint paper.</span>
+                  <span className="mt-1 block text-xs text-muted">Tick more than one center for a joint paper.</span>
                 </fieldset>
                 <Field label="Abstract" className="sm:col-span-2">
                   <Textarea name="abstract" rows={3} />

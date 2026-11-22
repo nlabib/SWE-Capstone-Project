@@ -96,7 +96,7 @@ export default async function DiscoverPage({ searchParams }: PageProps<"/discove
                 variant="gold"
                 className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start [&>div:last-child]:pt-0 [&_[role=alert]]:text-red-300 [&_[role=status]]:text-emerald-300"
               >
-                <label className="min-w-0 flex-1">
+                <label className="min-w-0 flex-1 sm:min-w-[16rem]">
                   <span className="sr-only">Official conference URL</span>
                   <Input
                     name="url"
