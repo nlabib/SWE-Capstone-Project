@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
+import { openHashTarget } from "@/components/shell/open-on-hash";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { quickSearchConferences, type QuickSearchHit } from "@/lib/actions/quick-search";
 import { configurationNav, workspaceNav } from "@/lib/nav";
@@ -63,14 +64,15 @@ export function QuickSearch({ actions, showAdmin }: { actions: QuickAction[]; sh
   const listId = useId();
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
-  const [hits, setHits] = useState<QuickSearchHit[]>([]);
+  // Results remember the term they answer, so a newer query never shows them.
+  const [found, setFound] = useState<{ term: string; hits: QuickSearchHit[] }>({ term: "", hits: [] });
   const [searching, startSearch] = useTransition();
 
   const open = () => {
     const d = dialog.current;
     if (!d || d.open) return;
     setQ("");
-    setHits([]);
+    setFound({ term: "", hits: [] });
     setActive(0);
     d.showModal();
     input.current?.focus();
@@ -96,12 +98,17 @@ export function QuickSearch({ actions, showAdmin }: { actions: QuickAction[]; sh
   useEffect(() => {
     const term = q.trim();
     if (term.length < 2) return;
+    let current = true;
     const t = window.setTimeout(() => {
       startSearch(async () => {
-        setHits(await quickSearchConferences(term));
+        const hits = await quickSearchConferences(term);
+        if (current) setFound({ term, hits });
       });
     }, 200);
-    return () => window.clearTimeout(t);
+    return () => {
+      current = false;
+      window.clearTimeout(t);
+    };
   }, [q]);
 
   const items = useMemo<Item[]>(() => {
@@ -112,7 +119,7 @@ export function QuickSearch({ actions, showAdmin }: { actions: QuickAction[]; sh
     const acts = actions
       .filter((a) => !term || matches(`${a.label} ${a.keywords ?? ""}`, term))
       .map((a) => ({ key: `action:${a.href}`, label: a.label, href: a.href, icon: a.icon, group: "Actions" }));
-    const confs = (term.length < 2 ? [] : hits).map((h) => ({
+    const confs = (found.term === term ? found.hits : []).map((h) => ({
       key: `conf:${h.id}`,
       label: h.acronym ? `${h.acronym} · ${h.name}` : h.name,
       hint: h.latestYear ? `Latest edition ${h.latestYear}` : undefined,
@@ -123,13 +130,19 @@ export function QuickSearch({ actions, showAdmin }: { actions: QuickAction[]; sh
     const searchAll: Item[] = term
       ? [{ key: "search", label: `Search the catalog for “${term}”`, href: `/catalog?q=${encodeURIComponent(term)}`, icon: "search", group: "Catalog" }]
       : [];
-    return [...confs, ...searchAll, ...pages, ...acts];
-  }, [q, hits, actions, showAdmin]);
+    return [...confs, ...pages, ...acts, ...searchAll];
+  }, [q, found, actions, showAdmin]);
 
   const go = (item: Item | undefined) => {
     if (!item) return;
     dialog.current?.close();
     router.push(item.href);
+    // A same-page shortcut like /deadlines#add-deadline only changes the
+    // fragment, which fires no event, so open the target form directly.
+    if (item.href.includes("#")) {
+      window.setTimeout(openHashTarget, 100);
+      window.setTimeout(openHashTarget, 600);
+    }
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
