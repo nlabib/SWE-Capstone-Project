@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { emailFrom, emailProvider } from "@/lib/email/sender";
+import { getSmsSender } from "@/lib/messaging/sms";
 import type { Json } from "@/lib/supabase/database.types";
 import type { Db } from "./alerts";
 
@@ -20,6 +21,7 @@ export function jobSettings(env: Record<string, string | undefined> = process.en
     emailProvider: emailProvider(env),
     emailFrom: emailProvider(env) ? emailFrom(env) : null,
     chat: !!env.ALERTS_WEBHOOK_URL?.trim(),
+    sms: getSmsSender(env).configured,
   };
 }
 

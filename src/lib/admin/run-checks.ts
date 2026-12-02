@@ -223,7 +223,7 @@ export async function runSystemChecks(now = new Date()): Promise<CheckGroup[]> {
     integrationsGroup(db),
   ]);
   const env = envChecks();
-  const integrationIds = new Set(["env-email", "env-ai", "env-chat", "env-search"]);
+  const integrationIds = new Set(["env-email", "env-ai", "env-chat", "env-sms", "env-search"]);
   integrations.checks.unshift(...env.filter((c) => integrationIds.has(c.id)));
   return [
     database,

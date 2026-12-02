@@ -43,4 +43,8 @@ $$;
 SQL
 echo "Profile trigger made the first user admin and the second viewer"
 
+echo "Checking row level security by role"
+"${psql_cmd[@]}" -f "$root/scripts/ci/rls-checks.sql"
+echo "Row level security checks passed"
+
 echo "All ${#migrations[@]} migrations applied cleanly"
