@@ -4,8 +4,10 @@ A web application for Kennesaw State University's College of Computing and Softw
 
 - **Release:** v1.0.0 (see [CHANGELOG.md](CHANGELOG.md))
 - **Live deployment:** https://swe-capstone-project.vercel.app
-- **Design document:** CCSE CIPP Software Design Specification v4 (SDS), 41 functional requirements. Requirement-by-requirement status is in the release's closure matrix.
+- **Design document:** CCSE CIPP Software Design Specification v4 (SDS), 41 functional requirements. Requirement-by-requirement status is in [docs/release/CIPP_Requirements_Closure_Matrix.md](docs/release/CIPP_Requirements_Closure_Matrix.md).
 - **How each part works:** [docs/operations.md](docs/operations.md). Legacy spreadsheet import: [docs/legacy-import.md](docs/legacy-import.md).
+- **User manual:** [docs/user-manual/CIPP_User_Manual.pdf](docs/user-manual/CIPP_User_Manual.pdf). **Handoff document:** [docs/handoff/CIPP_Final_Handoff_Document.pdf](docs/handoff/CIPP_Final_Handoff_Document.pdf).
+- **Requirements closure and release evidence:** [docs/release/](docs/release/).
 
 ## Contents
 
@@ -61,7 +63,8 @@ supabase/migrations/   Versioned SQL schema, row level security, triggers, seed 
 scripts/
   ci/                  Migration and row-level-security checks used by CI
   legacy-import.ts     Command-line legacy import
-docs/                  Operations reference and legacy import guide
+docs/                  Operations reference, legacy import guide, user manual,
+                       handoff document, requirements closure and release evidence
 .env.example           Every setting, with no secrets
 vercel.json            Cron schedule for the three daily jobs
 ```
