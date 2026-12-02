@@ -126,7 +126,7 @@ export default async function SystemChecksPage() {
               </ActionForm>
             </div>
             <div className="space-y-2">
-              <p className="text-sm text-muted">Posts one message to the Teams or Slack channel in ALERTS_WEBHOOK_URL.</p>
+              <p className="text-sm text-muted">Posts one message to the Teams or Slack channel in ALERTS_WEBHOOK_URL and texts the numbers in SMS_TO, whichever are set up.</p>
               <ActionForm action={sendTestChat} submitLabel="Send test chat message" pendingLabel="Posting…" variant="secondary" className="space-y-2">
                 {null}
               </ActionForm>

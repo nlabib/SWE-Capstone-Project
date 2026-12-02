@@ -1,6 +1,7 @@
 import { emailFrom, emailProvider, smtpSettings } from "../email/sender.ts";
 import { appUrl } from "../jobs/format.ts";
 import { NVIDIA_DEFAULT_MODELS, nvidiaKey } from "../intake/ai.ts";
+import { smsRecipients } from "../messaging/sms.ts";
 
 // Admin > System checks: what the app depends on, as pass/fail lines with a
 // plain fix for each problem. This file only judges; run-checks.ts does the
@@ -158,6 +159,28 @@ export function envChecks(env: Env = process.env): Check[] {
       : [
           "In Microsoft Teams, open the channel > ⋯ > Workflows > \"Post to a channel when a webhook request is received\" and copy the URL. (Slack: create an Incoming Webhook.)",
           ...vercelSteps("ALERTS_WEBHOOK_URL").slice(1),
+        ],
+  });
+
+  const twilio = ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM"].filter((n) => set(env, n));
+  const smsTo = smsRecipients(env.SMS_TO);
+  const smsAny = twilio.length > 0 || set(env, "SMS_TO");
+  const smsOk = twilio.length === 3 && smsTo.length > 0;
+  checks.push({
+    id: "env-sms",
+    title: "Text message alerts (optional)",
+    status: !smsAny ? "off" : smsOk ? "pass" : "fail",
+    detail: !smsAny
+      ? "Twilio isn't set up, so alert digests aren't sent as text messages. Email, chat and in-app alerts are unaffected."
+      : smsOk
+        ? `Twilio is set up and alert digests are texted to ${smsTo.length} number${smsTo.length === 1 ? "" : "s"}. Use Send test chat message below to prove it.`
+        : "Text alerts are partly set up: they need TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM and at least one +country-code number in SMS_TO.",
+    fix: smsOk
+      ? undefined
+      : [
+          "Create a Twilio account (twilio.com), buy or verify a sending number, and copy the Account SID and Auth Token from the Console.",
+          "Set SMS_TO to the phone numbers that should get alert texts, in +1XXXXXXXXXX form, separated by commas.",
+          ...vercelSteps("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM", "SMS_TO").slice(1),
         ],
   });
 

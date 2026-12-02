@@ -32,7 +32,7 @@ function formatTime(iso: string | null) {
 function summaryText(job: string, summary: unknown): string {
   const s = (summary ?? {}) as Record<string, number | string | undefined>;
   if (job === "deadline_alerts" && s.alertsRaised != null) {
-    const chat = s.chat === "sent" ? ", posted to team chat" : s.chat === "failed" ? `, team chat failed (${s.chatNote})` : "";
+    const chat = s.chat === "sent" ? ", posted to team chat or text" : s.chat === "failed" ? `, team chat or text failed (${s.chatNote})` : "";
     return `${s.alertsRaised} alerts${s.alertsRetried ? ` (+${s.alertsRetried} retried)` : ""}, ${s.emailsSent} sent, ${s.emailsSkipped} skipped, ${s.emailsFailed} failed${chat}`;
   }
   if (job === "director_reports" && s.due != null) {
@@ -109,9 +109,12 @@ export default async function NotificationsPage() {
             </li>
             <li className="rounded-lg border border-line p-3">
               <p className="flex items-center justify-between gap-2 font-medium text-ink">
-                Text messages <Badge>Not chosen</Badge>
+                Text messages {settings.sms ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs Twilio settings</Badge>}
               </p>
-              <p className="mt-1 text-muted">Waits on the sponsor picking a provider (SCRUM-71). It would plug in the same way.</p>
+              <p className="mt-1 text-muted">
+                The same short digest as a text message (Twilio). Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM and SMS_TO (the
+                numbers to text, comma-separated).
+              </p>
             </li>
           </ul>
         </Card>

@@ -55,5 +55,8 @@ test("safeNextPath keeps redirects on this site", () => {
   assert.equal(safeNextPath("https://evil.example"), "/");
   assert.equal(safeNextPath("//evil.example"), "/");
   assert.equal(safeNextPath("/\\evil.example"), "/");
+  assert.equal(safeNextPath("/\t/evil.example"), "/");
+  assert.equal(safeNextPath("/\n/evil.example"), "/");
+  assert.equal(safeNextPath("/catalog\\..\\x"), "/");
   assert.equal(safeNextPath(null), "/");
 });

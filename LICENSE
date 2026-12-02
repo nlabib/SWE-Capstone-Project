@@ -1,0 +1,26 @@
+CCSE Conference Intelligence & Planning Platform (CIPP)
+Copyright (c) 2026 Nasimul Labib, Gavin Johnson, Doutche Mpindu,
+Tyler Pellegrini and Isaiah Johnson. All rights reserved.
+
+This software was developed as a Kennesaw State University College of
+Computing and Software Engineering (CCSE) capstone project for the
+project sponsor, CCSE.
+
+Kennesaw State University and CCSE are granted a perpetual, irrevocable,
+royalty-free, non-exclusive license to use, copy, modify, deploy and
+maintain this software, and to let their staff, students and contractors
+do so, for the university's own purposes.
+
+Any other use, copying or distribution requires written permission from
+the copyright holders.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+Third-party packages listed in package.json and package-lock.json keep
+their own licenses.

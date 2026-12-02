@@ -67,14 +67,17 @@ export async function testAi(): Promise<FormState> {
 export async function sendTestChat(): Promise<FormState> {
   await requirePermission("admin:manage");
   const chat = getChatSender();
-  if (!chat.configured) return fail("Team chat alerts need a webhook URL (ALERTS_WEBHOOK_URL). Nothing was sent.");
+  if (!chat.configured)
+    return fail("Team chat and text alerts need ALERTS_WEBHOOK_URL, or the Twilio settings and SMS_TO. Nothing was sent.");
   const link = appUrl();
   const result = await chat.post({
     title: "CCSE CIPP test message",
     lines: ["Sent from Admin > System checks. If you can read this, team chat alerts work."],
     link: link ? `${link}/admin/checks` : null,
   });
-  if (result.status === "sent") return ok(`Posted to ${chat.provider === "teams" ? "Teams" : chat.provider === "slack" ? "Slack" : "the webhook"}. Check the channel.`);
+  const names: Record<string, string> = { teams: "Teams", slack: "Slack", webhook: "the webhook", twilio: "the SMS_TO phone numbers" };
+  const where = chat.provider.split("+").map((p) => names[p] ?? p).join(" and ");
+  if (result.status === "sent") return ok(`Sent to ${where}. Check the channel or phone.`);
   if (result.status === "skipped") return fail(result.reason);
   return fail(`Posting failed: ${result.error}.`);
 }

@@ -5,6 +5,7 @@ import { extractConferenceInfo, pageText, type Candidate } from "./extract.ts";
 import { fetchConferencePage, FetchRefused } from "./fetch.ts";
 import { dbMessage } from "../forms.ts";
 import { pickByWebsite } from "./domain-match.ts";
+import { escapeLike } from "../like.ts";
 import { fieldDef, InvalidValue, parseReviewedValue, sameValue, writeCheck } from "./review.ts";
 
 // The known-conference intake workflow from SDS 4.4 (SCRUM-35/42/44):
@@ -45,12 +46,12 @@ async function matchConference(supabase: Supabase, url: string, candidates: Cand
   if (byWebsite) return byWebsite;
   const acronym = candidates.find((c) => c.target === "conferences" && c.field === "acronym")?.value;
   if (typeof acronym === "string") {
-    const r = must(await supabase.from("conferences").select("id").ilike("acronym", acronym).is("deleted_at", null).limit(2));
+    const r = must(await supabase.from("conferences").select("id").ilike("acronym", escapeLike(acronym)).is("deleted_at", null).limit(2));
     if (r.length === 1) return r[0].id;
   }
   const name = nameHint ?? candidates.find((c) => c.target === "conferences" && c.field === "name")?.value;
   if (typeof name === "string") {
-    const r = must(await supabase.from("conferences").select("id").ilike("name", name).is("deleted_at", null).limit(2));
+    const r = must(await supabase.from("conferences").select("id").ilike("name", escapeLike(name)).is("deleted_at", null).limit(2));
     if (r.length === 1) return r[0].id;
   }
   return null;
@@ -87,7 +88,7 @@ export async function pullCandidates(
       await supabase
         .from("conferences")
         .select("id, official_website")
-        .or(`name.ilike.${JSON.stringify(submission.conference_name)},acronym.ilike.${JSON.stringify(submission.conference_name)}`)
+        .or(`name.ilike.${JSON.stringify(escapeLike(submission.conference_name))},acronym.ilike.${JSON.stringify(escapeLike(submission.conference_name))}`)
         .is("deleted_at", null)
         .limit(2),
     );

@@ -118,3 +118,12 @@ test("summarize counts every status", () => {
   ]);
   assert.equal(counts.pass + counts.warn + counts.fail + counts.off, envChecks({}).length);
 });
+
+test("text alerts are off until set up and fail when only part is there", () => {
+  assert.equal(byId(envChecks({}), "env-sms").status, "off");
+  assert.equal(byId(envChecks({ TWILIO_ACCOUNT_SID: "AC1" }), "env-sms").status, "fail");
+  const full = { TWILIO_ACCOUNT_SID: "AC1", TWILIO_AUTH_TOKEN: "sms-secret", TWILIO_FROM: "+14045550000", SMS_TO: "+14045551234" };
+  const c = byId(envChecks(full), "env-sms");
+  assert.equal(c.status, "pass");
+  assert.ok(!JSON.stringify(c).includes("sms-secret") && !JSON.stringify(c).includes("5551234"));
+});

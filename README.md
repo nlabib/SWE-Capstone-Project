@@ -1,99 +1,181 @@
-# CCSE CIPP
+# CCSE CIPP: Conference Intelligence & Planning Platform
 
-CCSE Conference Intelligence & Planning Platform (capstone). Next.js (App Router, TypeScript) hosted on Vercel, with Supabase for the database and auth.
+A web application for Kennesaw State University's College of Computing and Software Engineering (CCSE) that helps the CAC and CDSA centers discover conferences, keep a verified catalog of them, plan and budget attendance, track deadlines, papers and participation, and report outcomes and metrics to directors.
 
-## Local development
+- **Release:** v1.0.0 (see [CHANGELOG.md](CHANGELOG.md))
+- **Live deployment:** https://swe-capstone-project.vercel.app
+- **Design document:** CCSE CIPP Software Design Specification v4 (SDS), 41 functional requirements. Requirement-by-requirement status is in the release's closure matrix.
+- **How each part works:** [docs/operations.md](docs/operations.md). Legacy spreadsheet import: [docs/legacy-import.md](docs/legacy-import.md).
 
-1. `npm install`
-2. Copy `.env.example` to `.env.local` and fill in your Supabase URL and anon (publishable) key from the Supabase dashboard (Project Settings > API).
-3. `npm run dev` and open http://localhost:3000. You'll be sent to `/login`; sign in to reach the home page, which shows whether Supabase is connected.
-4. `npm test` runs the unit tests.
+## Contents
 
-## Supabase clients
+1. [Technology and versions](#technology-and-versions)
+2. [Repository layout](#repository-layout)
+3. [Run it locally](#run-it-locally)
+4. [Configuration](#configuration)
+5. [Testing](#testing)
+6. [Deploy to production](#deploy-to-production)
+7. [Security and data handling](#security-and-data-handling)
+8. [Ownership, license and handoff](#ownership-license-and-handoff)
 
-- `src/lib/supabase/client.ts`: for Client Components (browser).
-- `src/lib/supabase/server.ts`: for Server Components, Server Actions and Route Handlers.
-- `src/proxy.ts`: refreshes the auth session cookie on each request and sends signed-out users to `/login`.
-- `src/lib/supabase/database.types.ts`: generated TypeScript types for the schema. Both clients are typed with it, so `supabase.from("conferences")` autocompletes columns.
+## Technology and versions
 
-## Sign-in and roles
+| Part | Technology | Version (pinned in `package-lock.json`) |
+| --- | --- | --- |
+| Runtime | Node.js | 20.9 or newer (CI and `.nvmrc` use 22) |
+| Framework | Next.js App Router, React | Next 16.4.6, React 19.2.8 |
+| Language | TypeScript | 5.x, strict mode |
+| Styling | Tailwind CSS | 4.x |
+| Database and sign-in | Supabase (PostgreSQL 17, Supabase Auth), `@supabase/ssr` | supabase-js 2.x, ssr 0.12 |
+| Email | nodemailer (SMTP) or Resend | nodemailer 10.6 |
+| AI extraction (optional) | NVIDIA hosted models, Claude API as fallback | `@anthropic-ai/sdk` 0.133 |
+| Hosting and scheduled jobs | Vercel, Vercel Cron (`vercel.json`) | |
+| Tests | Node's built-in test runner through `tsx`; PostgreSQL for migration and RLS checks | tsx 4.x |
+| CI | GitHub Actions (`.github/workflows/ci.yml`) | |
 
-Users sign in with email and password (Supabase Auth). Anyone can request an account at `/signup`; it starts inactive and pending, the person sees a "waiting for approval" page, and an admin approves (choosing a role and center) or rejects it on **Admin > Users**. Only the very first account ever created becomes admin automatically (migration `20261005170000_signup_approval.sql`). Admins can also add people directly with a temporary password, and everyone can change their own password from the link under their name in the top bar. Adding users needs `SUPABASE_SERVICE_ROLE_KEY` set on the server (Vercel: Project Settings > Environment Variables); without it, add accounts in Supabase under Authentication > Users and set their role on Admin > Users. Never expose that key to the browser.
+Install exactly the locked versions with `npm ci`.
 
-Admins edit themes, planning statuses and deadline types on **Admin > Lists**. Items are retired rather than deleted, because existing records still refer to them.
+## Repository layout
 
-**Admin > Criteria & alerts** edits the selection criteria (weights stay blank until the sponsor sets them) and the alert reminder windows the daily job reads. **Admin > Change history** shows the `audit_log`: who added, changed or removed key records and when, filterable by record type or a single record (a conference page's History button opens its own). Adding or renaming a conference warns when the name, acronym or website matches one already in the catalog; ticking "This is a different conference" saves anyway.
-
-Roles come from the SDS (FR-24) and are stored in `public.profiles.role`:
-
-- `admin`: Program Coordinator / Administrator, full access.
-- `contributor`: Faculty / Conference Contributor, can recommend conferences and submit outcomes and follow-ups.
-- `viewer`: read-only. Also used when a user has no profile row.
-
-If an admin sets `profiles.is_active` to false, that user can still sign in, but `requireUser()` sends them to a "deactivated" notice and the database grants them no data.
-
-In code, use `requireUser()`, `requireRole("admin")` or `requirePermission("catalog:edit")` from `src/lib/auth/session.ts` at the top of a page, layout or server action. `can(role, permission)` in `src/lib/auth/roles.ts` is for showing or hiding UI. `<SignOutButton />` lives in `src/components/auth`.
-
-## Database
-
-The schema lives in `supabase/migrations` as versioned SQL files (SDS section 5). Never change tables only in the Supabase dashboard; add a new migration instead, apply it, then regenerate the types:
-
-```sh
-npx supabase gen types typescript --project-id nlzkavevdrzqczkexdjd > src/lib/supabase/database.types.ts
+```
+src/
+  app/                 Pages and route handlers (Next.js App Router)
+    (app)/             Signed-in screens: dashboard, catalog, discover, plan,
+                       deadlines, papers, participation, joint, outcomes,
+                       metrics, reports, admin, account
+    api/cron/          Daily jobs called by Vercel Cron (CRON_SECRET protected)
+    api/calendar/      Calendar subscription feed (.ics) by secret token
+    login, signup, pending, forbidden
+  components/          Shared UI (shell, forms, tables, admin, catalog)
+  lib/                 Business logic, each module with its *.test.ts beside it
+    auth/              Roles, permissions, session checks, safe redirects
+    intake/            Safe page fetcher, rule and AI extraction, review queue
+    discovery/         Theme search and listing-site rules
+    jobs/              Deadline alerts, escalations, director reports, site recheck
+    email/, messaging/ Email (SMTP/Resend) and Teams/Slack webhook senders
+    legacy-import/     Spreadsheet importer for the old CAC list
+    admin/             System checks, audit log, editable lists
+    supabase/          Browser, server and service-role clients; generated types
+  proxy.ts             Refreshes the session and sends signed-out users to /login
+supabase/migrations/   Versioned SQL schema, row level security, triggers, seed data
+scripts/
+  ci/                  Migration and row-level-security checks used by CI
+  legacy-import.ts     Command-line legacy import
+docs/                  Operations reference and legacy import guide
+.env.example           Every setting, with no secrets
+vercel.json            Cron schedule for the three daily jobs
 ```
 
-Main tables: `conferences` (stable identity) and `conference_editions` (one per year, never overwritten), `themes`, `centers`, `conference_center_interests`, `source_evidence`, `intake_submissions` and `extraction_suggestions` (review queue), `evaluation_criteria`, `edition_evaluations`, `planning_records`, `deadlines`, `alert_configurations`, `alert_events`, `report_subscriptions`, `email_deliveries`, `job_runs`, `outcome_reports`, `follow_up_actions`, `profiles` and `audit_log`.
+## Run it locally
 
-Row level security enforces the roles above: anon sees nothing; every role reads the catalog, plans, deadlines and outcomes; admins write everything; contributors can submit intake requests and source URLs and write their own outcome reports and follow-ups; report subscriptions and the audit log are admin-only.
+**You need:** Node.js 20.9+ (22 recommended), npm, and a Supabase project (the free plan is enough).
 
-A profile row is created automatically when an account is added. The first account becomes `admin`; later accounts start as `viewer` until an admin changes their role. Only admins can change a role.
+1. **Get the code and install dependencies**
 
-## Conference intake and review
+   ```sh
+   git clone https://github.com/nlabib/SWE-Capstone-Project.git
+   cd SWE-Capstone-Project
+   npm ci
+   ```
 
-Discover > "Check a conference by its website" reads the official page on the server (`src/lib/intake`). The fetcher only reaches public http(s) sites on ports 80/443: it refuses private, loopback and link-local addresses at connect time (so DNS rebinding can't get round it), follows at most 3 redirects and re-checks each one, gives up after 8 seconds and reads at most 2 MB.
+2. **Create the database.** In a new Supabase project, apply every file in `supabase/migrations/` in filename order. Either:
+   - with the Supabase CLI: `npx supabase link --project-ref <your-project-ref>` then `npx supabase db push`, or
+   - in the Supabase dashboard's SQL Editor: open each file in order, paste it and run it.
 
-Extraction is deterministic: JSON-LD `Event` data first, then OpenGraph/meta tags and the page title, then dates and labelled deadlines in the page text. Nothing is guessed; a field the page doesn't state is left out. Each value is stored as a pending `extraction_suggestions` row with its confidence, next to a `source_evidence` row for the page.
+   The migrations create every table, the row level security policies, the triggers and the seed lists (centers, themes, statuses, deadline types).
 
-Discover > "Search by theme" (SCRUM-39) runs one web search built from a theme, topic words, year, place and industry, and lists at most 10 results. It never crawls: results already in the catalog or the queue are flagged, and "Send to review" queues a result as a `theme_search` submission (with the criteria in `search_criteria`) that goes through the same URL check. The search runs through `src/lib/discovery/search.ts` (Brave Search by default, `BRAVE_SEARCH_API_KEY`); without a key the card says "needs API key" and offers the same search on WikiCFP and Google.
+3. **Configure Supabase Auth.** Authentication > Providers > Email must be on. Under Authentication > URL Configuration, set the Site URL to `http://localhost:3000` for local work (your production URL once deployed).
 
-AI-assisted extraction (SCRUM-38) is optional. When a reviewer pulls a page, the rules in `src/lib/intake/extract.ts` run first; the fields they miss (except the year) go to an AI extractor (`src/lib/intake/ai.ts`: NVIDIA's free hosted models via `NVIDIA_API_KEY`, trying `nvidia/nemotron-3-ultra-550b-a55b`, then `google/gemma-4-31b-it`, then `nvidia/nemotron-3.5-lightning-30b-a3b` when one is busy, retired or unavailable; or Claude via `ANTHROPIC_API_KEY` when no NVIDIA key is set, model `claude-opus-5-5`; `AI_EXTRACTION_MODEL` overrides either, as a comma-separated list on NVIDIA). The AI only extracts and summarizes from that one page: each value must quote a passage that is actually on the page, or it is dropped. Which catalog conference and edition the page belongs to is always decided by the rules, never by an AI value. What's left is stored with method `ai` at 30% confidence, shown with an "AI suggestion" badge and left unticked, so a reviewer approves every value. The daily site recheck uses rules only. Another provider can be added by implementing `AiExtractor`. Without a key the step is skipped and Discover shows "Needs API key".
+4. **Set environment variables.** Copy the example file and fill in the two required values from Supabase > Project Settings > API:
 
-Reviewers (admin, research office, coordinator) approve on `/discover/review/<id>`. Blank catalog fields start ticked; values that would replace a recorded one start unticked and are labelled. If the record changed after the page was checked, approval refuses to write and asks for a fresh check, so verified values are never silently overwritten. Approval creates or updates the right edition (other years are never touched), saves accepted deadlines as verified, and marks the source verified with who and when. Contributors' submissions wait in the queue until a reviewer pulls the page.
+   ```sh
+   cp .env.example .env.local
+   ```
 
-## Continuous integration
+   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` are all you need to start. Everything else is optional; see [Configuration](#configuration).
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`, with two jobs:
+5. **Start the app**
 
-- **Lint, typecheck, test, build**: `npm run lint`, `npm run typecheck` (`next typegen` then `tsc`), `npm test` and `npm run build`. The build uses placeholder Supabase values, so CI needs no secrets.
-- **Database migrations**: applies every file in `supabase/migrations` to an empty Postgres (with small stand-ins for Supabase's `auth` schema and API roles from `scripts/ci/supabase-stubs.sql`), then inserts two users to check the profile trigger. Run it locally against any Postgres with `PGHOST=... PGUSER=... scripts/ci/check-migrations.sh`.
+   ```sh
+   npm run dev
+   ```
 
-`main` is protected: changes go in through a pull request, and both jobs must pass before merging.
+   Open http://localhost:3000 and choose **Request an account**. The very first account ever created becomes the administrator and is active straight away; every later sign-up waits for an admin to approve it on **Admin > Users**.
 
-## Deployment
+6. **Check the setup.** Sign in as the admin and open **Admin > System checks** (`/admin/checks`). It lists every setting and migration as pass or fail, with the fix for each one, and has buttons to send a test email, test the AI extractor and send a test team-chat or text message.
 
-Pushes to `main` deploy to production on Vercel; other branches get preview deployments. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in the Vercel project's environment variables. Never commit `.env.local` or the Supabase service role key.
+To build and run the production bundle locally: `npm run build` then `npm start`.
 
-## Scheduled jobs: deadline alerts, director reports and site rechecks
+## Configuration
 
-Three Vercel Cron jobs (see `vercel.json`) call protected route handlers once a day:
+All settings are environment variables. `.env.example` lists every one with an explanation and no real values. Features whose key is missing keep working and show "needs API key" or "not set up" instead of failing.
 
-- `/api/cron/deadline-alerts` (12:00 UTC) raises in-app alerts when a deadline enters a reminder window from `alert_configurations` (default 90/60/30/14/7 days) and when a new conference is added for a center. Each alert fires once (`alert_events.dedupe_key`). The deadline owner and admins get a digest email; new-conference notices go to members of the interested centers. Escalation rules (`kind = 'escalation'`, default 3 days) tell the supervisors of the people going and their center coordinators when a deadline is that close and nobody has marked it done on the Deadlines page (SCRUM-90). Done deadlines get no more reminders. When `ALERTS_WEBHOOK_URL` is set, each run's new alerts are also posted to one Teams or Slack channel.
-- `/api/cron/site-recheck` (11:00 UTC) rechecks up to 12 official conference websites not checked in 30 days, through the same intake pipeline as Discover. New details become a pending submission in the review queue; a site that matches the catalog or can't be loaded is closed with a note. Conference pages show when the site was last checked. No email.
-- `/api/cron/director-reports` (13:00 UTC) sends every `report_subscriptions` row that is due, with the CSV attached, then schedules the next one from its frequency (weekly by default; the cadence is still a sponsor decision). Each report opens with headline sponsor metrics for its center and the current year (papers accepted, expenditure, cost per accepted paper, participation, joint activity), and attaches a metrics CSV when CSVs are on.
+| Variable | Needed for | Required |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Everything | Yes |
+| `SUPABASE_SERVICE_ROLE_KEY` | Daily jobs, adding users from Admin > Users, legacy import CLI. Server only | For jobs |
+| `CRON_SECRET` | Authorizing Vercel Cron calls to `/api/cron/*` | For jobs |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | Sending email through any mailbox (for example Gmail with an app password) | For email |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Sending email through Resend instead of SMTP | Optional |
+| `NVIDIA_API_KEY` (or `ANTHROPIC_API_KEY`), `AI_EXTRACTION_MODEL` | AI-assisted extraction of conference details | Optional |
+| `BRAVE_SEARCH_API_KEY` | Discover > Search by theme | Optional |
+| `ALERTS_WEBHOOK_URL` | Posting alert digests to a Teams or Slack channel | Optional |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `SMS_TO` | Texting alert digests to the numbers in `SMS_TO` | Optional |
+| `APP_URL` | Links inside emails (defaults to the Vercel production URL) | Optional |
 
-Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (SMTP through your own mailbox, or Resend). Set these in Vercel (see `.env.example`):
+Never commit `.env.local` (it is git-ignored) and never prefix a secret with `NEXT_PUBLIC_`.
 
-- `CRON_SECRET`: Vercel Cron sends it as a bearer token. Without it the routes refuse every request.
-- `SUPABASE_SERVICE_ROLE_KEY`: the jobs read and write past RLS. Server-only.
-- Email, either way (SMTP wins if both are set). Without either, alerts still appear in the app and every email is skipped, not failed; Admin shows "not set up".
-  - Your own mailbox, no extra service: `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`. Gmail is `smtp.gmail.com` port 587 with an [app password](https://myaccount.google.com/apppasswords) (needs 2-step verification), up to about 500 emails a day. A KSU Outlook / Office 365 mailbox uses `smtp.office365.com` port 587, but Microsoft has been retiring password sign-in for SMTP, so check with KSU IT that the account allows it. Any other mail server that accepts SMTP sign-in works the same way. Mail is sent from `SMTP_USER` unless `EMAIL_FROM` says otherwise.
-  - Or Resend: `RESEND_API_KEY` and `EMAIL_FROM`.
-- `ALERTS_WEBHOOK_URL` (optional): an https Teams Workflows or Slack incoming-webhook URL for the team-chat digest (`src/lib/messaging/chat.ts`). Text messages wait on the sponsor's choice of provider.
+## Testing
 
-## Calendar subscriptions
+| Command | What it checks |
+| --- | --- |
+| `npm test` | Unit tests for the business logic: roles and redirects, intake fetching and extraction, AI value checking, duplicate detection, budgets and costs, metrics formulas, deadline alerts and escalations, report scheduling and CSVs, calendar files, legacy import, system checks |
+| `npm run test:coverage` | The same tests with a line, branch and function coverage report |
+| `npm run lint` | ESLint with the Next.js rules |
+| `npm run typecheck` | Generates Next.js route types, then `tsc --noEmit` |
+| `npm run build` | Production build |
+| `npm run test:db` | Applies every migration to an empty PostgreSQL, checks the sign-up trigger, then runs row level security checks for a signed-out visitor, a pending account, a viewer and an admin. Needs `psql` and the usual `PGHOST`/`PGUSER`/`PGPASSWORD`/`PGDATABASE` variables pointing at a throwaway database |
 
-Deadlines > "Subscribe instead" gives each person one secret link per scope (`/api/calendar/<token>?scope=mine|all|<center>`) that Outlook, Google or Apple Calendar can poll (SCRUM-91). Calendar apps send no session, so the route calls `public.calendar_feed(token)`, a security-definer function that returns the same events as the signed-in download, only for an active account's token. "Reset link" replaces the token; "Turn off" deletes it.
+The unit tests need no network, database or keys, so they run the same way on any machine. GitHub Actions runs all of the above on every pull request and on every push to `main` (jobs "Lint, typecheck, test, build" and "Database migrations"); both must pass before a pull request can merge.
 
-Admin > "Alerts and report emails" previews what the next run would raise and send (read-only), shows recent runs and emails, and has Run now / Send now buttons.
+## Deploy to production
 
-To trigger a job by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/deadline-alerts`.
+The live system runs on Vercel (app and cron) and Supabase (database and auth).
+
+1. **Supabase:** create the project and apply the migrations as in [Run it locally](#run-it-locally), step 2. Set Authentication > URL Configuration > Site URL to the production address.
+2. **Vercel:** Add New > Project, import this GitHub repository. Vercel detects Next.js; keep the default build command (`next build`) and output.
+3. **Environment variables:** in Vercel > Project Settings > Environment Variables, add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` (any long random string, for example `openssl rand -hex 32`), plus whichever optional settings you want. Redeploy after changing them.
+4. **Deploy:** every push to `main` deploys to production; other branches get preview deployments. The three daily jobs in `vercel.json` start automatically.
+5. **Verify:** sign in as an admin and open Admin > System checks. Every line should pass except the optional features you chose not to set up.
+
+To run a job by hand: `curl -H "Authorization: Bearer $CRON_SECRET" https://<host>/api/cron/deadline-alerts` (also `director-reports` and `site-recheck`), or use the Run now buttons on Admin > Alerts and report emails.
+
+**Schema changes:** never edit tables in the dashboard. Add a new file to `supabase/migrations/`, add it to `MIGRATIONS` in `src/lib/admin/checks.ts` and to `public.system_schema_status()` (a test enforces the list), apply it, then regenerate the types:
+
+```sh
+npx supabase gen types typescript --project-id <your-project-ref> > src/lib/supabase/database.types.ts
+```
+
+## Security and data handling
+
+- **Secrets:** none are committed. `.env*` files are git-ignored except `.env.example`, which holds placeholders only. The service role key, cron secret, email and AI keys are read on the server only.
+- **Sign-in and roles:** Supabase email and password sign-in. New accounts start inactive until an admin approves them. Seven roles (administrator, research office, finance, coordinator, supervisor, member and read-only viewer) are checked in the app (`requireUser`, `requirePermission`) and again in PostgreSQL row level security on every table, so the database refuses anything the screen would not offer. Users can't change their own role.
+- **Audit trail:** changes to key records are written to `audit_log` (Admin > Change history).
+- **Fetching outside pages:** the intake fetcher only reaches public http(s) sites on ports 80 and 443, refuses private and loopback addresses at connect time, re-checks every redirect and caps time and size.
+- **AI:** values the AI suggests must quote the page they came from, are stored as unverified suggestions and are never saved without a reviewer's approval.
+- **Input handling:** server actions validate form input; catalog search escapes filter syntax and LIKE wildcards; CSV exports neutralize spreadsheet formulas; sign-in redirects stay on this site.
+- **Headers:** every response sends `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, a strict referrer policy and HSTS.
+- **Personal data:** the app stores names, work emails, roles and centers of KSU staff and students, plus their travel plans and papers. Calendar subscription links contain a secret token that each person can reset or turn off.
+- **Dependencies:** `npm audit` reports no known vulnerabilities at release.
+
+## Ownership, license and handoff
+
+Built in Fall 2026 for the KSU CCSE capstone course (instructor Yan Huang) for sponsor Robin Moss, CCSE, by Nasimul Labib, Gavin Johnson, Doutche Mpindu, Tyler Pellegrini and Isaiah Johnson. See [LICENSE](LICENSE) for the terms of use.
+
+To hand the system over, the owners:
+
+1. Transfer this GitHub repository (Settings > General > Transfer ownership) or add the new maintainers as collaborators.
+2. Transfer the Vercel project and the Supabase project to the new owner's accounts, or add them as members, then rotate `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` and any email or AI keys.
+3. Make the new maintainer an administrator on Admin > Users.
+
+Alternatively, a new owner can stand up their own copy from scratch with [Run it locally](#run-it-locally) and [Deploy to production](#deploy-to-production).

@@ -63,7 +63,9 @@ export function can(role: Role | null | undefined, permission: Permission): bool
 // somewhere else after sign-in.
 export function safeNextPath(next: unknown, fallback = "/"): string {
   if (typeof next !== "string") return fallback;
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) {
+  // Browsers drop tabs and newlines and treat "\\" as "/", so "/\t/evil" or
+  // "/\\evil" would leave the site. Refuse control characters and backslashes.
+  if (!next.startsWith("/") || next.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(next)) {
     return fallback;
   }
   return next;
