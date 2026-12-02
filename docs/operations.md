@@ -81,6 +81,8 @@ Code is in `src/lib/jobs`; email goes through `src/lib/email/sender.ts` (SMTP th
 - Email, either way (SMTP wins if both are set). Without either, alerts still appear in the app and every email is skipped, not failed; Admin shows "not set up".
   - Your own mailbox, no extra service: `SMTP_HOST`, `SMTP_PORT` (default 587), `SMTP_USER`, `SMTP_PASS`. Gmail is `smtp.gmail.com` port 587 with an [app password](https://myaccount.google.com/apppasswords) (needs 2-step verification), up to about 500 emails a day. A KSU Outlook / Office 365 mailbox uses `smtp.office365.com` port 587, but Microsoft has been retiring password sign-in for SMTP, so check with KSU IT that the account allows it. Any other mail server that accepts SMTP sign-in works the same way. Mail is sent from `SMTP_USER` unless `EMAIL_FROM` says otherwise.
   - Or Resend: `RESEND_API_KEY` and `EMAIL_FROM`.
+Optional extras, outside the agreed scope (they work once configured, and nothing depends on them):
+
 - `ALERTS_WEBHOOK_URL` (optional): an https Teams Workflows or Slack incoming-webhook URL for the team-chat digest (`src/lib/messaging/chat.ts`).
 - `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `SMS_TO` (optional): the same digest as a text message to each number in `SMS_TO` (`src/lib/messaging/sms.ts`, FR-41). Another SMS provider only needs a class with `post()`.
 

@@ -100,7 +100,7 @@ export default async function NotificationsPage() {
             </li>
             <li className="rounded-lg border border-line p-3">
               <p className="flex items-center justify-between gap-2 font-medium text-ink">
-                Teams or Slack {settings.chat ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs webhook URL</Badge>}
+                Teams or Slack (optional extra) {settings.chat ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs webhook URL</Badge>}
               </p>
               <p className="mt-1 text-muted">
                 A short post to one channel listing each run&apos;s new alerts. Set ALERTS_WEBHOOK_URL to a Teams Workflows or Slack
@@ -109,7 +109,7 @@ export default async function NotificationsPage() {
             </li>
             <li className="rounded-lg border border-line p-3">
               <p className="flex items-center justify-between gap-2 font-medium text-ink">
-                Text messages {settings.sms ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs Twilio settings</Badge>}
+                Text messages (optional extra) {settings.sms ? <Badge tone="green">On</Badge> : <Badge tone="amber">Needs Twilio settings</Badge>}
               </p>
               <p className="mt-1 text-muted">
                 The same short digest as a text message (Twilio). Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM and SMS_TO (the

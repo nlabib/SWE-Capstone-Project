@@ -147,7 +147,7 @@ export function envChecks(env: Env = process.env): Check[] {
   } catch {}
   checks.push({
     id: "env-chat",
-    title: "Team chat alerts (optional)",
+    title: "Team chat alerts (optional extra)",
     status: !webhook ? "off" : webhookOk ? "pass" : "fail",
     detail: !webhook
       ? "ALERTS_WEBHOOK_URL isn't set, so alerts aren't posted to Teams or Slack. Email and in-app alerts are unaffected."
@@ -168,7 +168,7 @@ export function envChecks(env: Env = process.env): Check[] {
   const smsOk = twilio.length === 3 && smsTo.length > 0;
   checks.push({
     id: "env-sms",
-    title: "Text message alerts (optional)",
+    title: "Text message alerts (optional extra)",
     status: !smsAny ? "off" : smsOk ? "pass" : "fail",
     detail: !smsAny
       ? "Twilio isn't set up, so alert digests aren't sent as text messages. Email, chat and in-app alerts are unaffected."

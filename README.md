@@ -119,9 +119,11 @@ All settings are environment variables. `.env.example` lists every one with an e
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sending email through Resend instead of SMTP | Optional |
 | `NVIDIA_API_KEY` (or `ANTHROPIC_API_KEY`), `AI_EXTRACTION_MODEL` | AI-assisted extraction of conference details | Optional |
 | `BRAVE_SEARCH_API_KEY` | Discover > Search by theme | Optional |
-| `ALERTS_WEBHOOK_URL` | Posting alert digests to a Teams or Slack channel | Optional |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `SMS_TO` | Texting alert digests to the numbers in `SMS_TO` | Optional |
+| `ALERTS_WEBHOOK_URL` | Posting alert digests to a Teams or Slack channel | Optional extra, out of scope |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM`, `SMS_TO` | Texting alert digests to the numbers in `SMS_TO` | Optional extra, out of scope |
 | `APP_URL` | Links inside emails (defaults to the Vercel production URL) | Optional |
+
+**In scope vs. optional extras.** Email (SMTP or Resend) is part of the agreed scope: director reports, deadline alert emails and escalations depend on it. Teams/Slack alerts and Twilio text messages are **outside the agreed scope** of this release. They are built, tested and work as soon as their settings are added, but the project does not depend on them and the sponsor has not committed to a provider. Without their settings they are skipped, never failed, and in-app and email alerts are unaffected.
 
 Never commit `.env.local` (it is git-ignored) and never prefix a secret with `NEXT_PUBLIC_`.
 

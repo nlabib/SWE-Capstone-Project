@@ -6,7 +6,7 @@ The release handed to the sponsor. It covers all 41 functional requirements of t
 
 ### Changed in this release
 
-- Text-message alerts (FR-41): each alert run's digest can be texted through Twilio to the numbers in `SMS_TO`, alongside the Teams/Slack webhook. Admin > System checks and Admin > Alerts show whether it is set up; the test button sends a test text.
+- Text-message alerts (FR-41, optional extra outside the agreed scope): each alert run's digest can be texted through Twilio to the numbers in `SMS_TO`, alongside the Teams/Slack webhook (also an optional extra). Both work once their settings are added. Admin > System checks and Admin > Alerts show whether they are set up; the test button sends a test message.
 - Security: upgraded Next.js and `eslint-config-next` to 16.4.6 (fixes the critical Next.js image-optimizer and `use cache` advisories), nodemailer to 10.6.2 and zod to 4.6.7. `npm audit` now reports 0 vulnerabilities.
 - Security: sign-in redirects refuse backslashes and control characters, so a crafted `next=` link can't send someone to another site after signing in.
 - Security: conference matching during intake escapes `%` and `_`, so a page's name or acronym can't act as a wildcard.
@@ -42,5 +42,6 @@ The release handed to the sponsor. It covers all 41 functional requirements of t
 
 - The legacy `CAC Conference List 2026.xlsx` has not been supplied; the importer is built and tested (FR-01).
 - Selection-framework weights (Admin > Criteria & alerts) and report cadence are configurable but still need sponsor values (FR-10, FR-17). Research-benefit weights (`BENEFIT_WEIGHTS` in `src/lib/metrics.ts`) and quality-warning thresholds are documented defaults until the sponsor confirms them (FR-21, FR-39).
-- Email, theme search, team chat, text messages and AI extraction need their keys set in the deployment; without them the app shows "not set up" or "needs API key".
+- Email (in scope), theme search and AI extraction need their keys set in the deployment; without them the app shows "not set up" or "needs API key".
+- Out of scope, built as optional extras: Teams/Slack alert posts (`ALERTS_WEBHOOK_URL`) and Twilio text messages (`TWILIO_*`, `SMS_TO`). They work once configured; the sponsor has not committed to either channel.
 - KSU single sign-on is not integrated; sign-in is Supabase email and password.
