@@ -23,8 +23,8 @@ Test areas covered: roles and permissions, safe sign-in redirects, the intake fe
 ## Scope decisions in this release
 
 - FR-41 messaging: a Twilio SMS sender was added beside the Teams/Slack webhook (`src/lib/messaging/sms.ts`, 5 tests). On 2026-12-02 the team marked Teams/Slack alerts and text messages as **outside the agreed scope**: both are built, tested and documented, and work once their settings are added, but the release doesn't depend on them.
-- Email stays in scope; the team is configuring the SMTP mailbox on the live site.
-- Closure matrix totals: 34 Complete, 3 Complete but needing a key (FR-06, FR-17 email, FR-25), FR-01 waiting on the sponsor's spreadsheet, FR-10 waiting on weights, FR-21 partly confirmed, FR-41 out of scope but built.
+- Email stays in scope and is set up on the live site.
+- Closure matrix totals (after the live keys were set on 2026-12-02): 37 Complete, FR-01 waiting on the sponsor's spreadsheet, FR-10 waiting on weights, FR-21 partly confirmed, FR-41 out of scope but built.
 
 ## Defect status
 
@@ -62,4 +62,6 @@ Not run from here: Supabase's own Security Advisor on the live database (this se
 | License and ownership | `LICENSE`, README "Ownership, license and handoff" |
 | CI required checks | 2 jobs, both pass |
 | Release tag and ZIP | `v1.0.0` tag and `CIPP_v1.0.0_source.zip` once the release PR merges |
-| Live deployment | https://swe-capstone-project.vercel.app (auto-deploys from `main`) |
+| Live deployment | https://swe-capstone-project.vercel.app (auto-deploys from `main`); v1.0.0 deployed 2026-12-02 |
+| Live Admin > System checks (after deploy) | 29 pass; only the 2 out-of-scope extras (team chat, text messages) not set up |
+| PR #33 | Merged 2026-12-02 (merge 58f9491); CI on main green |
