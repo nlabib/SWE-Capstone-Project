@@ -387,7 +387,7 @@ Open **Admin \> System checks** (/admin/checks). It tests every setting, every m
 
 - **Legacy spreadsheet:** Admin \> Import legacy list. Always run the dry run first, then Import. See docs/legacy-import.md.
 
-- **Copying data from the old system (Path B):** in the old Supabase project run pg_dump --data-only --schema=public (or download a dashboard backup) and restore it into the new project after the migrations. Sign-in accounts do not move this way, so people sign up again and you re-assign roles.
+- **Copying data from the old system (Path B):** every profile row points at a sign-in account (auth.users), so copy the accounts together with the app data, not public alone. After running the migrations in the new project, run npx supabase db dump --db-url \<old-connection-string\> --data-only -f data.sql (this includes the auth schema, so user IDs, passwords and roles are kept), then psql --single-transaction --variable ON_ERROR_STOP=1 --command "SET session_replication_role = replica" --file data.sql --dbname \<new-connection-string\>. The replica setting stops the sign-up trigger from creating duplicate profiles during the restore. Connection strings are under Project Settings \> Database. If you only need the conference data and not the old accounts, start empty instead and re-enter or import it.
 
 - **Smoke test:** add a conference and an edition, check a conference by its website on Discover and approve it in the review queue, create a planning record, subscribe to the deadlines calendar, and download the Metrics CSV.
 
