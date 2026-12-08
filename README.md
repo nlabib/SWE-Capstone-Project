@@ -7,6 +7,7 @@ A web application for Kennesaw State University's College of Computing and Softw
 - **Design document:** CCSE CIPP Software Design Specification v4 (SDS), 41 functional requirements. Requirement-by-requirement status is in [docs/release/CIPP_Requirements_Closure_Matrix.md](docs/release/CIPP_Requirements_Closure_Matrix.md).
 - **How each part works:** [docs/operations.md](docs/operations.md). Legacy spreadsheet import: [docs/legacy-import.md](docs/legacy-import.md).
 - **User manual:** [docs/user-manual/CIPP_User_Manual.pdf](docs/user-manual/CIPP_User_Manual.pdf). **Handoff document:** [docs/handoff/CIPP_Final_Handoff_Document.pdf](docs/handoff/CIPP_Final_Handoff_Document.pdf).
+- **Setup guide after handover** (new owner, step by step): [docs/setup-guide/CIPP_Setup_Guide_After_Handover.md](docs/setup-guide/CIPP_Setup_Guide_After_Handover.md) (also as [PDF](docs/setup-guide/CIPP_Setup_Guide_After_Handover.pdf) and [Word](docs/setup-guide/CIPP_Setup_Guide_After_Handover.docx)).
 - **Requirements closure and release evidence:** [docs/release/](docs/release/).
 
 ## Contents
@@ -64,7 +65,8 @@ scripts/
   ci/                  Migration and row-level-security checks used by CI
   legacy-import.ts     Command-line legacy import
 docs/                  Operations reference, legacy import guide, user manual,
-                       handoff document, requirements closure and release evidence
+                       handoff document, setup guide after handover,
+                       requirements closure and release evidence
 .env.example           Every setting, with no secrets
 vercel.json            Cron schedule for the three daily jobs
 ```
@@ -183,4 +185,4 @@ To hand the system over, the owners:
 2. Transfer the Vercel project and the Supabase project to the new owner's accounts, or add them as members, then rotate `SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET` and any email or AI keys.
 3. Make the new maintainer an administrator on Admin > Users.
 
-Alternatively, a new owner can stand up their own copy from scratch with [Run it locally](#run-it-locally) and [Deploy to production](#deploy-to-production).
+Alternatively, a new owner can stand up their own copy from scratch with [Run it locally](#run-it-locally) and [Deploy to production](#deploy-to-production). The [Setup Guide After Handover](docs/setup-guide/CIPP_Setup_Guide_After_Handover.md) walks through either path step by step, from getting the code to passing Admin > System checks and rotating keys.
