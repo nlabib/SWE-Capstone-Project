@@ -330,7 +330,7 @@ export class AnthropicExtractor implements AiExtractor {
   }
 }
 
-/** NVIDIA_API_KEY, or the alternative spellings NVIDIA-API-KEY and NVIDIA_API. */
+/** Vercel only allows letters, digits and underscores, but accept the hyphenated spelling too. */
 export function nvidiaKey(env: Record<string, string | undefined> = process.env): string | undefined {
   return env.NVIDIA_API_KEY?.trim() || env["NVIDIA-API-KEY"]?.trim() || env.NVIDIA_API?.trim() || undefined;
 }

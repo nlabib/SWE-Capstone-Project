@@ -43,22 +43,21 @@ export function vercelSteps(...names: string[]): string[] {
   ];
 }
 
-const set = (env: Env, name: string) => !!env[name]?.trim();
+// NEXT_SUPABASE_ANON_KEY also counts as the public key; next.config.ts inlines it as NEXT_PUBLIC_SUPABASE_ANON_KEY.
+const set = (env: Env, name: string) =>
+  !!(env[name] || (name === "NEXT_PUBLIC_SUPABASE_ANON_KEY" ? env.NEXT_SUPABASE_ANON_KEY || (env === process.env ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY : undefined) : undefined))?.trim();
 
 export function envChecks(env: Env = process.env): Check[] {
   const checks: Check[] = [];
 
-  // process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY may be inlined from NEXT_SUPABASE_ANON_KEY at build time (next.config.ts).
-  const anonSet =
-    set(env, "NEXT_PUBLIC_SUPABASE_ANON_KEY") || set(env, "NEXT_SUPABASE_ANON_KEY") || (env === process.env && !!process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim());
-  const supabase = set(env, "NEXT_PUBLIC_SUPABASE_URL") && anonSet;
+  const supabase = set(env, "NEXT_PUBLIC_SUPABASE_URL") && set(env, "NEXT_PUBLIC_SUPABASE_ANON_KEY");
   checks.push({
     id: "env-supabase",
     title: "Supabase address and public key",
     status: supabase ? "pass" : "fail",
     detail: supabase
       ? "NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY are set."
-      : `Missing ${["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"].filter((n) => (n === "NEXT_PUBLIC_SUPABASE_ANON_KEY" ? !anonSet : !set(env, n))).join(" and ")}. Nothing in the app can load without them.`,
+      : `Missing ${["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"].filter((n) => !set(env, n)).join(" and ")}. Nothing in the app can load without them.`,
     fix: supabase
       ? undefined
       : [
@@ -130,7 +129,7 @@ export function envChecks(env: Env = process.env): Check[] {
     title: "AI-assisted extraction",
     status: nvidia || anthropic ? "pass" : "warn",
     detail: nvidia
-      ? `NVIDIA key is set${env.NVIDIA_API_KEY?.trim() ? "" : env["NVIDIA-API-KEY"]?.trim() ? " (as NVIDIA-API-KEY)" : " (as NVIDIA_API)"}. Models, in order: ${models}. Use Test AI below to prove it.`
+      ? `NVIDIA key is set${env.NVIDIA_API_KEY?.trim() ? "" : " (as NVIDIA-API-KEY)"}. Models, in order: ${models}. Use Test AI below to prove it.`
       : anthropic
         ? "Only ANTHROPIC_API_KEY is set, so Claude is used. Add NVIDIA_API_KEY to use NVIDIA instead."
         : "NVIDIA_API_KEY isn't set. Discover still reads pages with its rules, but fields the rules miss get no AI suggestions.",
