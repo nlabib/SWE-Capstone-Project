@@ -127,3 +127,10 @@ test("text alerts are off until set up and fail when only part is there", () => 
   assert.equal(c.status, "pass");
   assert.ok(!JSON.stringify(c).includes("sms-secret") && !JSON.stringify(c).includes("5551234"));
 });
+
+test("the short key names NEXT_SUPABASE_ANON_KEY and NVIDIA_API count", () => {
+  assert.equal(byId(envChecks({ NEXT_PUBLIC_SUPABASE_URL: "https://x.supabase.co", NEXT_SUPABASE_ANON_KEY: "anon" }), "env-supabase").status, "pass");
+  const ai = byId(envChecks({ NVIDIA_API: "nvapi-x" }), "env-ai");
+  assert.equal(ai.status, "pass");
+  assert.match(ai.detail, /NVIDIA_API\)/);
+});
